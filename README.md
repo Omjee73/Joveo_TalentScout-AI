@@ -1,4 +1,4 @@
-# TalentScout AI
+# TalentScout AI - Omjee Gupta
 
 TalentScout AI is a FastAPI application for exploring job-market evidence for a
 role and location. It collects a request, asks follow-up questions when important
