@@ -17,15 +17,11 @@ Safety:
   - Graceful degradation when the API is unavailable.
 """
 
-import os
 import re
 from typing import Dict, List, Any
 
 import requests
-from dotenv import load_dotenv
 from langchain_core.tools import tool
-
-load_dotenv()
 
 
 def _redact_url(url: str) -> str:
@@ -61,7 +57,9 @@ def search_jobs(
         requests.TimeoutException — if the request times out.
     """
 
-    api_key = os.getenv("JOOBLE_API_KEY")
+    from app.config import get_settings
+
+    api_key = get_settings().jooble_app_key
     if not api_key:
         raise ValueError(
             "JOOBLE_API_KEY environment variable not set. "

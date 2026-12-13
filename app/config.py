@@ -4,9 +4,7 @@ Loads settings from environment variables validated at startup.
 Never expose credentials or secrets in logs or public interfaces.
 """
 
-import os
-from pathlib import Path
-from pydantic import AliasChoices, Field, validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,18 +29,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("AIPIPE_MODEL", "TS_AI_PIPE_MODEL"),
         description="Primary AIPipe/OpenRouter model",
     )
-    ai_pipe_fallback_model: str | None = Field(
-        default=None,
-        validation_alias=AliasChoices("AIPIPE_FALLBACK_MODEL", "TS_AI_PIPE_FALLBACK_MODEL"),
-        description="Fallback model name",
-    )
-
     # Jooble jobs API
-    jooble_app_id: str | None = Field(
-        default=None,
-        validation_alias=AliasChoices("JOOBLE_APP_ID", "TS_JOOBLE_APP_ID"),
-        description="Jooble API Application ID",
-    )
     jooble_app_key: str | None = Field(
         default=None,
         validation_alias=AliasChoices("JOOBLE_API_KEY", "JOOBLE_APP_KEY", "TS_JOOBLE_APP_KEY"),
@@ -53,15 +40,6 @@ class Settings(BaseSettings):
     app_env: str = Field(default="development", description="Environment name")
     app_host: str = Field(default="0.0.0.0", description="Bind host")
     app_port: int = Field(default=7860, description="Bind port")
-    session_secret: str = Field(
-        default="dev-secret-change-me", description="Session signing secret"
-    )
-
-    # Checkpointing
-    checkpoint_db_path: str = Field(
-        default="./data/checkpoints.sqlite",
-        description="Path to SQLite checkpoint database",
-    )
 
     # Job search configuration
     target_postings: int = Field(default=100, description="Target number of postings")
@@ -69,15 +47,8 @@ class Settings(BaseSettings):
         default=30, description="Minimum relevant postings to proceed"
     )
     max_postings: int = Field(default=300, description="Maximum postings to retrieve")
-    max_search_retries: int = Field(
-        default=2, description="Maximum search retry/breadth cycles"
-    )
     max_clarification_rounds: int = Field(
         default=2, description="Maximum clarification rounds"
-    )
-    batch_size: int = Field(default=50, description="Batch size for LLM analysis")
-    max_concurrent_batches: int = Field(
-        default=3, description="Maximum concurrent batch processes"
     )
 
     # Runtime limits
@@ -92,29 +63,18 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("ENABLE_DEMO_MODE", "TS_ENABLE_DEMO_MODE"),
         description="Enable demo mode without real API calls",
     )
-    enable_shared_token: bool = Field(
-        default=False, description="Enable shared token authentication"
-    )
 
-    # Derived paths
-    checkpoint_db_path_obj: Path = Field(
-        default_factory=lambda: Path("./data/checkpoints.sqlite"),
-        description="Resolved checkpoint DB path object",
-    )
-
-    @validator("app_port")
-    def port_must_be_valid(cls, v: int) -> int:
-        if not (1 <= v <= 65535):
+    @field_validator("app_port")
+    @classmethod
+    def port_must_be_valid(cls, value: int) -> int:
+        if not (1 <= value <= 65535):
             raise ValueError("APP_PORT must be between 1 and 65535")
-        return v
+        return value
 
     @classmethod
     def load(cls) -> "Settings":
-        """Load and validate settings, raising on critical missing creds."""
-        instance = cls()
-        # Ensure data directory exists
-        instance.checkpoint_db_path_obj.parent.mkdir(parents=True, exist_ok=True)
-        return instance
+        """Load and validate settings."""
+        return cls()
 
 
 # Global settings instance (lazy)

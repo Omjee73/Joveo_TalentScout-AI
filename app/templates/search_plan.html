@@ -24,8 +24,8 @@
                 <h3>Search Plan</h3>
                 
                 <div class="plan-field">
-                    <label>Primary Job Title:</label>
-                    <span id="primaryTitle">—</span>
+                    <label for="primaryTitle">Primary Job Title:</label>
+                    <input id="primaryTitle" type="text" required>
                 </div>
                 
                 <div class="plan-field">
@@ -34,23 +34,23 @@
                 </div>
                 
                 <div class="plan-field">
-                    <label>Geographic Constraints:</label>
-                    <span id="geographicConstraints">—</span>
+                    <label for="geographicConstraints">Geographic Constraints:</label>
+                    <input id="geographicConstraints" type="text" required>
                 </div>
                 
                 <div class="plan-field">
-                    <label>Country Code:</label>
-                    <span id="countryCode">—</span>
+                    <label for="countryCode">Country Code:</label>
+                    <input id="countryCode" type="text">
                 </div>
                 
                 <div class="plan-field">
-                    <label>Seniority:</label>
-                    <span id="seniority">—</span>
+                    <label for="seniority">Seniority:</label>
+                    <input id="seniority" type="text">
                 </div>
 
                 <div class="plan-field">
-                    <label>Work Arrangement:</label>
-                    <span id="workArrangement">—</span>
+                    <label for="workArrangement">Work Arrangement:</label>
+                    <input id="workArrangement" type="text">
                 </div>
                 
                 <div class="plan-field">
@@ -59,8 +59,8 @@
                 </div>
                 
                 <div class="plan-field">
-                    <label>Target Posting Count:</label>
-                    <span id="targetPostings">—</span>
+                    <label for="targetPostings">Target Posting Count:</label>
+                    <input id="targetPostings" type="number" min="1" step="1" required>
                 </div>
                 
                 <div class="plan-field">
@@ -113,6 +113,10 @@
             }
 
             const response = await fetch('/api/runs/' + runId);
+            if (!response.ok) {
+                document.getElementById('planStatus').textContent = 'Could not load search plan';
+                return;
+            }
             const data = await response.json();
             const sp = data.search_plan;
             if (!sp) {
@@ -121,14 +125,14 @@
             }
 
             document.getElementById('planStatus').textContent = 'Pending approval...';
-            document.getElementById('primaryTitle').textContent = sp.primary_title || '�';
-            document.getElementById('titleVariants').textContent = (sp.title_variants || []).join(', ') || '�';
-            document.getElementById('geographicConstraints').textContent = sp.geographic_constraints || '�';
-            document.getElementById('countryCode').textContent = sp.country_code || '�';
-            document.getElementById('seniority').textContent = sp.seniority || '�';
-            document.getElementById('workArrangement').textContent = sp.work_arrangement || 'Any';
-            document.getElementById('dateRange').textContent = sp.date_range || '�';
-            document.getElementById('targetPostings').textContent = sp.target_posting_count || '�';
+            document.getElementById('primaryTitle').value = sp.primary_title || '';
+            document.getElementById('titleVariants').textContent = (sp.title_variants || []).join(', ') || 'None';
+            document.getElementById('geographicConstraints').value = sp.geographic_constraints || '';
+            document.getElementById('countryCode').value = sp.country_code || '';
+            document.getElementById('seniority').value = sp.seniority || '';
+            document.getElementById('workArrangement').value = sp.work_arrangement || '';
+            document.getElementById('dateRange').textContent = sp.date_range || 'Not specified';
+            document.getElementById('targetPostings').value = sp.target_posting_count || '';
 
             const fillList = (id, items) => {
                 const list = document.getElementById(id);
@@ -150,16 +154,37 @@
         document.getElementById('planApprovalForm').addEventListener('submit', async function(event) {
             event.preventDefault();
             const action = document.getElementById('planAction').value;
+            const answers = {action: action};
+            if (action === 'edit') {
+                answers.plan = {
+                    primary_title: document.getElementById('primaryTitle').value.trim(),
+                    geographic_constraints: document.getElementById('geographicConstraints').value.trim(),
+                    country_code: document.getElementById('countryCode').value.trim(),
+                    seniority: document.getElementById('seniority').value.trim(),
+                    work_arrangement: document.getElementById('workArrangement').value.trim(),
+                    target_posting_count: Number(document.getElementById('targetPostings').value)
+                };
+            }
             const response = await fetch('/api/runs/' + runId + '/resume', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({answers: {action: action}})
+                body: JSON.stringify({answers: answers})
             });
             const data = await response.json();
+            if (!response.ok) {
+                document.getElementById('planStatus').textContent = data.detail || 'Could not apply search-plan action';
+                return;
+            }
             if (data.status === 'completed' || data.status === 'completed_with_warnings') {
                 window.location.href = '/results?run_id=' + runId;
             } else if (action === 'reject') {
                 document.getElementById('planStatus').textContent = 'Search plan rejected';
+            } else if (data.status === 'failed') {
+                document.getElementById('planStatus').textContent =
+                    (data.errors || []).join(' ') || 'Search failed';
+            } else if (action === 'edit') {
+                await loadPlan();
+                document.getElementById('planStatus').textContent = 'Updated plan saved; approve or reject it';
             } else {
                 document.getElementById('planStatus').textContent = 'Action applied';
             }
