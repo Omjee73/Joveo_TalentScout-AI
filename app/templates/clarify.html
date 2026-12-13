@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalentScout AI - Clarification</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>TalentScout AI</h1>
+            <p>Evidence-Driven Talent Market Intelligence Agent</p>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="clarification-flow">
+            <div class="flow-status">
+                <span id="clarificationStatus">Awaiting clarification...</span>
+            </div>
+            
+            <div class="questions-section">
+                <h3>Clarification Questions</h3>
+                
+                <p id="clarificationMessage">
+                    The agent needs more information to provide accurate market intelligence.
+                </p>
+                {% if questionnaire_warning %}
+                <p class="warning-message" role="status">{{ questionnaire_warning }}</p>
+                {% endif %}
+                
+                <form id="answersForm">
+                    {% for question in clarification_questions %}
+                    <fieldset class="question-item">
+                        <legend><strong>Question {{ loop.index }}:</strong> {{ question.question }}</legend>
+                        <div class="mcq-options">
+                            {% for option in question.options %}
+                            <label>
+                                <input type="radio" name="answer_{{ question.id }}" value="{{ option }}" required>
+                                {{ option }}
+                            </label>
+                            {% endfor %}
+                            {% if question.allow_custom %}
+                            <label>
+                                <input type="radio" name="answer_{{ question.id }}" value="__custom__" required>
+                                {{ question.custom_label }}
+                            </label>
+                            <input
+                                type="text"
+                                name="custom_{{ question.id }}"
+                                placeholder="Enter your answer"
+                                aria-label="Custom answer for question {{ loop.index }}"
+                                hidden
+                            >
+                            {% endif %}
+                        </div>
+                    </fieldset>
+                    {% endfor %}
+                    
+                    {% if clarification_questions|length < 4 %}
+                    <div class="question-item">
+                        <p><strong>Additional information:</strong> 
+                            Any other details about the role, location, or preferences?</p>
+                        <textarea name="freeForm" rows="2" placeholder="Optional..."></textarea>
+                    </div>
+                    {% endif %}
+                </form>
+            </div>
+            
+            <div class="action-buttons">
+                <button type="submit" form="answersForm" class="btn-primary">Submit Answers</button>
+                <a href="/" class="btn-secondary">Cancel</a>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>TalentScout AI | Clarification Flow</p>
+        </div>
+    </footer>
+
+    <script>
+        // Handle form submission
+        document.getElementById('answersForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const answers = {};
+            document.querySelectorAll('#answersForm input[type="radio"]:checked').forEach(field => {
+                if (field.value === '__custom__') {
+                    const customField = document.querySelector(
+                        `#answersForm input[name="custom_${field.name.replace('answer_', '')}"]`
+                    );
+                    answers[field.name.replace('answer_', '')] = customField ? customField.value.trim() : '';
+                } else {
+                    answers[field.name.replace('answer_', '')] = field.value;
+                }
+            });
+
+            const freeFormField = document.querySelector('#answersForm textarea[name="freeForm"]');
+            const freeForm = freeFormField ? freeFormField.value : '';
+
+            fetch('/api/runs/{{ run_id }}/resume', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ answers: { ...answers, free_form: freeForm } })
+            })
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.detail || data.error || 'Could not submit answers.');
+                }
+                return data;
+            })
+            .then(data => {
+                if (data.status === 'search_plan_pending') {
+                    window.location.href = '/search-plan?run_id={{ run_id }}';
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert(error.message || 'Failed to submit answers. Please try again.');
+            });
+        });
+
+        document.querySelectorAll('#answersForm input[type="radio"]').forEach(radio => {
+            radio.addEventListener('change', function() {
+                const questionId = this.name.replace('answer_', '');
+                const customField = document.querySelector(
+                    `#answersForm input[name="custom_${questionId}"]`
+                );
+                if (customField) {
+                    customField.hidden = this.value !== '__custom__';
+                    customField.required = this.value === '__custom__';
+                    if (this.value === '__custom__') customField.focus();
+                }
+            });
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "talentscout-ai"
+version = "0.1.0"
+description = "Evidence-Driven Talent Market Intelligence Agent"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.109.0",
+    "uvicorn[standard]>=0.30.0",
+    "langgraph>=0.1.0",
+    "langchain>=0.2.0",
+    "langchain-openai>=0.2.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.2.0",
+    "httpx>=0.27.0",
+    "tenacity>=8.0.0",
+    "jinja2>=3.1.0",
+    "requests>=2.32.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-cov>=5.0.0",
+    "requests>=2.32.0",
+]
+
+[tool.ruff]
+line-length = 88
+select = ["I", "E", "W", "B", "N", "C", "F", "R", "T"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+markers = [
+    "clear_request: Test clear hiring requests",
+    "ambiguous_request: Test ambiguous hiring requests",
+    "resume: Test graph resume from interrupt",
+    "duplicate_jobs: Test deduplication",
+    "low_coverage: Test low coverage scenario",
+    "zero_jobs: Test zero job results",
+    "too_many_jobs: Test 250+ jobs batch processing",
+    "salary_normalization: Test salary annualization",
+    "missing_salary: Test missing salary handling",
+    "mixed_currencies: Test mixed currency handling",
+    "skill_aliases: Test skill canonicalization",
+    "repeated_skill: Test repeated skill counting",
+    "api_429: Test API rate limit retry",
+    "api_timeout: Test API timeout handling",
+    "malformed_llm: Test malformed LLM output handling",
+    "invalid_evidence: Test invalid evidence ID handling",
+    "prompt_injection: Test prompt injection protection",
+    "session_isolation: Test session isolation",
+    "export: Test JSON/Markdown export",
+    "docker_health: Test Docker health endpoint",
+]

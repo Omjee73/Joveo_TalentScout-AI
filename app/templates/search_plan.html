@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalentScout AI - Search Plan</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>TalentScout AI</h1>
+            <p>Evidence-Driven Talent Market Intelligence Agent</p>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="search-plan">
+            <div class="plan-status">
+                <span id="planStatus">Pending approval...</span>
+            </div>
+            
+            <div class="plan-content">
+                <h3>Search Plan</h3>
+                
+                <div class="plan-field">
+                    <label>Primary Job Title:</label>
+                    <span id="primaryTitle">—</span>
+                </div>
+                
+                <div class="plan-field">
+                    <label>Title Variants:</label>
+                    <span id="titleVariants">—</span>
+                </div>
+                
+                <div class="plan-field">
+                    <label>Geographic Constraints:</label>
+                    <span id="geographicConstraints">—</span>
+                </div>
+                
+                <div class="plan-field">
+                    <label>Country Code:</label>
+                    <span id="countryCode">—</span>
+                </div>
+                
+                <div class="plan-field">
+                    <label>Seniority:</label>
+                    <span id="seniority">—</span>
+                </div>
+
+                <div class="plan-field">
+                    <label>Work Arrangement:</label>
+                    <span id="workArrangement">—</span>
+                </div>
+                
+                <div class="plan-field">
+                    <label>Date Range:</label>
+                    <span id="dateRange">—</span>
+                </div>
+                
+                <div class="plan-field">
+                    <label>Target Posting Count:</label>
+                    <span id="targetPostings">—</span>
+                </div>
+                
+                <div class="plan-field">
+                    <label>Search Queries:</label>
+                    <ul id="searchQueries"></ul>
+                </div>
+                
+                <div class="plan-field">
+                    <label>Reasons for Queries:</label>
+                    <ul id="queryReasons"></ul>
+                </div>
+                
+                <div class="plan-field">
+                    <label>Assumptions:</label>
+                    <ul id="assumptions"></ul>
+                </div>
+            </div>
+            
+            <div class="approval-actions">
+                <div class="approval-status" id="approvalStatus">pending</div>
+                
+                <form id="planApprovalForm">
+                    <div class="form-group">
+                        <label>Action:</label>
+                        <select name="action" id="planAction">
+                            <option value="approve">Approve</option>
+                            <option value="reject">Reject</option>
+                            <option value="edit">Edit</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn-primary">Apply Action</button>
+                </form>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>TalentScout AI | Search Plan Review</p>
+        </div>
+    </footer>
+
+    <script>
+        const runId = new URLSearchParams(window.location.search).get('run_id');
+
+        async function loadPlan() {
+            if (!runId) {
+                document.getElementById('planStatus').textContent = 'No run ID';
+                return;
+            }
+
+            const response = await fetch('/api/runs/' + runId);
+            const data = await response.json();
+            const sp = data.search_plan;
+            if (!sp) {
+                document.getElementById('planStatus').textContent = 'No search plan available';
+                return;
+            }
+
+            document.getElementById('planStatus').textContent = 'Pending approval...';
+            document.getElementById('primaryTitle').textContent = sp.primary_title || '�';
+            document.getElementById('titleVariants').textContent = (sp.title_variants || []).join(', ') || '�';
+            document.getElementById('geographicConstraints').textContent = sp.geographic_constraints || '�';
+            document.getElementById('countryCode').textContent = sp.country_code || '�';
+            document.getElementById('seniority').textContent = sp.seniority || '�';
+            document.getElementById('workArrangement').textContent = sp.work_arrangement || 'Any';
+            document.getElementById('dateRange').textContent = sp.date_range || '�';
+            document.getElementById('targetPostings').textContent = sp.target_posting_count || '�';
+
+            const fillList = (id, items) => {
+                const list = document.getElementById(id);
+                list.innerHTML = '';
+                (items || []).forEach(item => {
+                    const li = document.createElement('li');
+                    li.textContent = item;
+                    list.appendChild(li);
+                });
+            };
+            fillList('searchQueries', sp.search_queries);
+            fillList('queryReasons', sp.reason_for_queries);
+            fillList('assumptions', sp.assumptions);
+            document.getElementById('approvalStatus').textContent = 'pending';
+        }
+
+        loadPlan();
+
+        document.getElementById('planApprovalForm').addEventListener('submit', async function(event) {
+            event.preventDefault();
+            const action = document.getElementById('planAction').value;
+            const response = await fetch('/api/runs/' + runId + '/resume', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({answers: {action: action}})
+            });
+            const data = await response.json();
+            if (data.status === 'completed' || data.status === 'completed_with_warnings') {
+                window.location.href = '/results?run_id=' + runId;
+            } else if (action === 'reject') {
+                document.getElementById('planStatus').textContent = 'Search plan rejected';
+            } else {
+                document.getElementById('planStatus').textContent = 'Action applied';
+            }
+        });
+    </script></body>
+</html>

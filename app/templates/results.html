@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalentScout AI - Results</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>TalentScout AI</h1>
+            <p>Evidence-Driven Talent Market Intelligence Agent</p>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="results-dashboard">
+            <div class="progress-trace">
+                <h3>Execution Trace</h3>
+                <div id="executionTrace">
+                    <p>Loading execution trace...</p>
+                </div>
+            </div>
+            
+            <div class="results-grid">
+                <div class="summary-card">
+                    <h3>Summary</h3>
+                    <div class="metric">
+                        <span class="metric-label">Role + Location Verified Jobs</span>
+                        <span class="metric-value" id="postingsAnalyzed">0</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Verified Employers</span>
+                        <span class="metric-value" id="distinctEmployers">0</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Job Summaries Returned</span>
+                        <span class="metric-value" id="postingsRetrieved">0</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Reported Salary Median</span>
+                        <span class="metric-value" id="medianSalary">—</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Salary Disclosure</span>
+                        <span class="metric-value" id="salaryDisclosure">0%</span>
+                    </div>
+                </div>
+                
+                <div class="skills-card">
+                    <h3>Top Skills</h3>
+                    <ul id="topSkills">
+                        <li>Loading...</li>
+                    </ul>
+                </div>
+                
+                <div class="outlook-card">
+                    <h3>Hiring Outlook</h3>
+                    <div id="hiringOutlook" class="outlook-badge">—</div>
+                    <p id="outlookExplanation">—</p>
+                </div>
+            </div>
+
+            <section class="evidence-section">
+                <h3>Data limitations</h3>
+                <ul id="dataLimitations">
+                    <li>Loading data-quality notes...</li>
+                </ul>
+            </section>
+
+            <section class="evidence-section">
+                <h3>Job summaries returned by Jooble</h3>
+                <div id="postingEvidence">
+                    <p>Loading source summaries...</p>
+                </div>
+            </section>
+            
+            <div class="evidence-section">
+                <h3>Evidence & Insights</h3>
+                <div id="insightsList">
+                    <p>Loading insights...</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <div class="export-options">
+                <button class="btn-export" data-export="json">Download JSON</button>
+                <button class="btn-export" data-export="md">Download Markdown</button>
+                <button class="btn-export" data-export="copy">Copy Brief</button>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const runId = urlParams.get('run_id');
+
+        function capitalize(value) {
+            const text = String(value || '');
+            return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
+        }
+
+        function updateUI(brief) {
+            document.getElementById('postingsAnalyzed').textContent = brief.postings_analyzed || 0;
+            document.getElementById('distinctEmployers').textContent = brief.distinct_employers || 0;
+            document.getElementById('postingsRetrieved').textContent = brief.postings_retrieved || 0;
+
+            const median = brief.median_salary;
+            document.getElementById('medianSalary').textContent =
+                median !== null && median !== undefined
+                    ? (brief.salary_currency === 'INR' ? '₹' : brief.salary_currency === 'GBP' ? '£' : brief.salary_currency === 'EUR' ? '€' : brief.salary_currency === 'USD' ? '$' : '')
+                        + Number(median).toLocaleString(undefined, {maximumFractionDigits: 0})
+                    : 'Unavailable';
+
+            const disclosure = brief.salary_disclosure_rate || 0;
+            document.getElementById('salaryDisclosure').textContent = disclosure + '%';
+
+            const skillsList = document.getElementById('topSkills');
+            skillsList.innerHTML = '';
+            const skills = brief.top_skills || [];
+            if (skills.length) {
+                skills.forEach(function(skill) {
+                    const li = document.createElement('li');
+                    li.textContent = typeof skill === 'string' ? skill : skill.name;
+                    skillsList.appendChild(li);
+                });
+            } else {
+                skillsList.innerHTML = '<li>No skills found in provider snippets</li>';
+            }
+
+            const outlook = brief.hiring_outlook || 'insufficient_data';
+            const outlookEl = document.getElementById('hiringOutlook');
+            outlookEl.className = 'outlook-badge ' + outlook.replace(/_/g, '-');
+            outlookEl.textContent = outlook === 'insufficient_data' ? 'Insufficient data' : capitalize(outlook);
+            document.getElementById('outlookExplanation').textContent = brief.outlook_explanation || '';
+
+            const limitationsEl = document.getElementById('dataLimitations');
+            limitationsEl.replaceChildren();
+            (brief.data_limitations || []).forEach(function(note) {
+                const li = document.createElement('li');
+                li.textContent = note;
+                limitationsEl.appendChild(li);
+            });
+            if (!limitationsEl.children.length) {
+                const li = document.createElement('li');
+                li.textContent = 'No provider data limitations were reported.';
+                limitationsEl.appendChild(li);
+            }
+
+            const postingsEl = document.getElementById('postingEvidence');
+            postingsEl.replaceChildren();
+            (brief.sample_postings || []).forEach(function(posting) {
+                const article = document.createElement('article');
+                article.className = 'posting-evidence-item';
+                const title = document.createElement('h4');
+                title.textContent = posting.title || 'Untitled job';
+                article.appendChild(title);
+                const meta = document.createElement('p');
+                meta.textContent = [posting.employer, posting.location, posting.employment_type, posting.salary]
+                    .filter(Boolean).join(' · ');
+                article.appendChild(meta);
+                if (posting.location_verified === false || posting.role_verified === false) {
+                    const locationNote = document.createElement('p');
+                    locationNote.textContent = 'Excluded from market metrics: requested role and/or location not verified.';
+                    article.appendChild(locationNote);
+                }
+                if (posting.description) {
+                    const description = document.createElement('p');
+                    description.textContent = posting.description;
+                    article.appendChild(description);
+                }
+                if (posting.publication_date) {
+                    const date = document.createElement('p');
+                    date.textContent = 'Updated: ' + posting.publication_date;
+                    article.appendChild(date);
+                }
+                if (posting.source_url) {
+                    const link = document.createElement('a');
+                    try {
+                        const sourceUrl = new URL(posting.source_url, window.location.origin);
+                        if (sourceUrl.protocol === 'https:') {
+                            link.href = sourceUrl.href;
+                            link.target = '_blank';
+                            link.rel = 'noopener noreferrer';
+                            link.textContent = 'Open source posting';
+                            article.appendChild(link);
+                        }
+                    } catch (error) {
+                        console.warn('Invalid source URL was omitted.');
+                    }
+                }
+                postingsEl.appendChild(article);
+            });
+            if (!postingsEl.children.length) {
+                postingsEl.textContent = 'No job summaries were returned.';
+            }
+
+            const insightsEl = document.getElementById('insightsList');
+            insightsEl.innerHTML = '';
+            const insights = brief.insights || [];
+            if (insights.length) {
+                insights.forEach(function(insight) {
+                    const div = document.createElement('div');
+                    div.className = 'insight-item';
+                    const confidence = insight.confidence || 'low';
+                    div.innerHTML = '<strong></strong>'
+                        + '<span class="confidence-badge confidence-' + confidence + '"></span>'
+                        + '<span class="evidence-count"></span>';
+                    div.querySelector('strong').textContent = insight.text || '';
+                    div.querySelector('.confidence-badge').textContent = confidence;
+                    div.querySelector('.evidence-count').textContent = '(' + (insight.evidence_count || 0) + ' postings)';
+                    insightsEl.appendChild(div);
+                });
+            } else {
+                insightsEl.innerHTML = '<p>No insights available</p>';
+            }
+        }
+
+        function fetchEvents() {
+            fetch('/api/runs/' + runId + '/events')
+                .then(function(response) { return response.json(); })
+                .then(function(data) {
+                    if (data.events && data.events.length) {
+                        const traceEl = document.getElementById('executionTrace');
+                        traceEl.innerHTML = '';
+                        data.events.forEach(function(event) {
+                            const p = document.createElement('p');
+                            p.textContent = event.step + ': ' + event.status;
+                            traceEl.appendChild(p);
+                        });
+                    }
+                })
+                .catch(function(error) { console.error('Error fetching events:', error); });
+        }
+
+        document.querySelectorAll('.btn-export').forEach(function(button) {
+            button.addEventListener('click', function() {
+                const type = button.dataset.export;
+
+                if (type === 'json') {
+                    fetch('/api/runs/' + runId + '/report.json')
+                        .then(function(response) { return response.json(); })
+                        .then(function(brief) {
+                            const blob = new Blob([JSON.stringify(brief, null, 2)], {type: 'application/json'});
+                            const url = URL.createObjectURL(blob);
+                            const link = document.createElement('a');
+                            link.href = url;
+                            link.download = 'talentscout-report-' + runId + '.json';
+                            link.click();
+                            URL.revokeObjectURL(url);
+                        });
+                    return;
+                }
+
+                if (type === 'md') {
+                    fetch('/api/runs/' + runId + '/report.md')
+                        .then(function(response) { return response.json(); })
+                        .then(function(data) {
+                            const blob = new Blob([data.markdown || ''], {type: 'text/markdown'});
+                            const url = URL.createObjectURL(blob);
+                            const link = document.createElement('a');
+                            link.href = url;
+                            link.download = 'talentscout-report-' + runId + '.md';
+                            link.click();
+                            URL.revokeObjectURL(url);
+                        });
+                    return;
+                }
+
+                fetch('/api/runs/' + runId + '/report.json')
+                    .then(function(response) { return response.json(); })
+                    .then(function(brief) {
+                        const text = '# TalentScout AI\n\n' + (brief.market_summary || '')
+                            + '\n\n## Summary\nPostings analyzed: ' + (brief.postings_analyzed || 0);
+                        navigator.clipboard.writeText(text).then(function() {
+                            button.textContent = 'Copied';
+                            setTimeout(function() { button.textContent = 'Copy Brief'; }, 1500);
+                        });
+                    })
+                    .catch(function(error) { console.error('Copy failed:', error); });
+            });
+        });
+
+        if (!runId) {
+            document.getElementById('executionTrace').innerHTML =
+                '<p>No run ID found. <a href="/">Start a new analysis</a></p>';
+        } else {
+            fetch('/api/runs/' + runId + '/report.json')
+                .then(function(response) {
+                    if (!response.ok) throw new Error('Report unavailable');
+                    return response.json();
+                })
+                .then(updateUI)
+                .catch(function(error) {
+                    console.error('Error fetching report:', error);
+                    document.getElementById('executionTrace').innerHTML =
+                        '<p>Error loading report. <a href="/">Start a new analysis</a></p>';
+                });
+
+            fetchEvents();
+            const poll = setInterval(fetchEvents, 3000);
+            setTimeout(function() { clearInterval(poll); }, 30000);
+        }
+    </script>
+</body>
+</html>

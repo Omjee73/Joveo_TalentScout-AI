@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalentScout AI</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <div class="header-content">
+                <div class="logo">
+                    <span>TalentScout AI</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="hero">
+            <div class="hero-content">
+                <h2>Find Your Market Intelligence</h2>
+                <p>Evidence-backed talent market insights for hiring decisions</p>
+                
+                <div class="developer-info">
+                    <div class="dev-badge">TalentScout AI</div>
+                    <div class="dev-institution">IIT Madras</div>
+                </div>
+                
+                <form id="hiringRequestForm" class="search-form">
+                    <div class="form-group">
+                        <label for="hiringRequest">Hiring Request</label>
+                        <textarea id="hiringRequest" name="hiringRequest" 
+                                placeholder="e.g., Data Analyst, Bangalore" 
+                                rows="2" required></textarea>
+                    </div>
+                    
+                    <button type="submit" class="btn-start">Start Analysis</button>
+                </form>
+            </div>
+        </section>
+
+        <section class="examples">
+            <h3>Quick Examples</h3>
+            <div class="example-buttons">
+                <button class="example-btn" data-example="Data Analyst, Bangalore">Data Analyst, Bangalore</button>
+                <button class="example-btn" data-example="Engineer, Texas">Engineer, Texas</button>
+                <button class="example-btn" data-example="Backend Developer, London">Backend Developer, London</button>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>TalentScout AI</p>
+            <p class="footer-notes">• AI Gateway: AIPipe • Jobs API: Jooble</p>
+        </div>
+    </footer>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

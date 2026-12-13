@@ -1,0 +1,318 @@
+/* TalentScout AI - Stylesheet
+ * Professional neutral color palette with restrained teal accents
+ * No gradients, decorative cards, or fake metrics
+ */
+
+/* Reset and base */
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html {
+    font-size: 16px;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: #f8f9fa;
+    color: #212529;
+    line-height: 1.6;
+}
+
+/* Container */
+.container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 0 1.5rem;
+}
+
+/* Header */
+header {
+    background: #ffffff;
+    padding: 1rem 0;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    margin-bottom: 0;
+    position: sticky;
+    width: 100%;
+    top: 0;
+    z-index: 100;
+}
+
+header .container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+header .logo {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+header .logo span:first-child {
+    font-size: 1.5rem;
+    color: #212529;
+}
+
+header .subtitle {
+    color: #6c757d;
+    font-size: 0.875rem;
+    margin-top: 0.25rem;
+}
+
+/* Main content */
+main {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}
+
+/* Hero section */
+.hero {
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 2rem;
+    margin-bottom: 2rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.hero-content {
+    margin-bottom: 1.5rem;
+}
+
+.hero h2 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: #212529;
+    margin-bottom: 0.5rem;
+}
+
+.hero p {
+    color: #6c757d;
+    font-size: 0.95rem;
+}
+
+/* Developer info */
+.dev-badge {
+    background: #2c3e50;
+    color: white;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    margin-bottom: 0.25rem;
+}
+
+.dev-institution {
+    color: #6c757d;
+    font-size: 0.8rem;
+    margin-top: -0.25rem;
+}
+
+/* Search form */
+.search-form {
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.form-group {
+    margin-bottom: 1rem;
+}
+
+.form-group label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #6c757d;
+    margin-bottom: 0.25rem;
+}
+
+.form-group textarea,
+.form-group input,
+.form-group select {
+    width: 100%;
+    padding: 0.5rem;
+    border: 1px solid #dee2e6;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 0.95rem;
+    box-sizing: border-box;
+}
+
+.form-group textarea {
+    min-height: 60px;
+    resize: vertical;
+}
+
+/* Example buttons */
+.examples {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid #dee2e6;
+}
+
+.example-buttons {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.example-btn {
+    background: none;
+    border: 1px solid #dee2e6;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    cursor: pointer;
+    border-radius: 4px;
+    color: #212529;
+    transition: background 0.2s;
+}
+
+.example-btn:hover {
+    background: #dee2e6;
+}
+
+/* Results dashboard */
+.results-dashboard,
+.clarification-flow,
+.search-plan-flow {
+    padding-top: 1rem;
+}
+
+.results-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 1.5rem 0;
+}
+
+.summary-card,
+.skills-card,
+.outlook-card,
+.progress-trace,
+.evidence-section {
+    background: #ffffff;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    padding: 1.25rem;
+}
+
+.posting-evidence-item {
+    border-top: 1px solid #e9ecef;
+    padding: 0.75rem 0;
+}
+
+.posting-evidence-item:first-child {
+    border-top: 0;
+}
+
+.posting-evidence-item h4,
+.posting-evidence-item p {
+    margin: 0.35rem 0;
+}
+
+.insufficient-data {
+    color: #7a4b00;
+    background: #fff3cd;
+}
+
+.metric {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.35rem 0;
+}
+
+.metric-label {
+    color: #6c757d;
+}
+
+.metric-value {
+    font-weight: 600;
+}
+
+@media (max-width: 700px) {
+    .results-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Question Items */
+.question-item {
+    background: #ffffff;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+}
+
+.warning-message {
+    color: #7a4b00;
+    background: #fff3cd;
+    border: 1px solid #ffecb5;
+    border-radius: 6px;
+    padding: 0.75rem 1rem;
+}
+
+.question-item legend {
+    padding: 0 0.35rem;
+}
+
+.mcq-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+}
+
+.mcq-options label {
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    padding: 0.65rem 0.75rem;
+    cursor: pointer;
+    background: #fff;
+}
+
+.mcq-options label:has(input:checked) {
+    border-color: #2c3e50;
+    background: #eef2f5;
+}
+
+/* Footer */
+footer {
+    margin-top: 3rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid #dee2e6;
+}
+
+footer .container {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+footer p {
+    color: #6c757d;
+    font-size: 0.875rem;
+}
+
+footer .footer-notes {
+    color: #6c757d;
+    font-size: 0.75rem;
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+    footer .container {
+        flex-direction: column;
+        gap: 0.5rem;
+        text-align: center;
+    }
+}
