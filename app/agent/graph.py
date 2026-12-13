@@ -12,21 +12,23 @@ from langgraph.types import Command
 
 from app.agent.nodes import (
     aggregate_node,
+    analyze_node,
     approval_node,
     assess_clarity_node,
+    broaden_search_node,
     check_coverage_node,
     clarify_node,
     deduplicate_node,
     fetch_node,
     generate_brief_node,
     intake_node,
-    analyze_node,
     plan_node,
     validate_brief_node,
 )
 from app.agent.routing import (
     route_after_approval,
     route_after_clarity,
+    route_after_coverage,
     route_after_fetch,
 )
 from app.agent.state import GraphState
@@ -59,6 +61,7 @@ class TalentScoutGraph:
         builder.add_node("fetch", fetch_node)
         builder.add_node("deduplicate", deduplicate_node)
         builder.add_node("check_coverage", check_coverage_node)
+        builder.add_node("broaden_search", broaden_search_node)
         builder.add_node("analyze", analyze_node)
         builder.add_node("aggregate", aggregate_node)
         builder.add_node("generate_brief", generate_brief_node)
@@ -84,7 +87,12 @@ class TalentScoutGraph:
             {"deduplicate": "deduplicate", "end": END},
         )
         builder.add_edge("deduplicate", "check_coverage")
-        builder.add_edge("check_coverage", "analyze")
+        builder.add_conditional_edges(
+            "check_coverage",
+            route_after_coverage,
+            {"broaden": "broaden_search", "analyze": "analyze"},
+        )
+        builder.add_edge("broaden_search", "fetch")
         builder.add_edge("analyze", "aggregate")
         builder.add_edge("aggregate", "generate_brief")
         builder.add_edge("generate_brief", "validate_brief")
@@ -107,7 +115,9 @@ class TalentScoutGraph:
             return value.model_copy(deep=True)
         if not isinstance(value, dict):
             raise TypeError("LangGraph returned an unsupported state value.")
-        values = {key: item for key, item in value.items() if key in GraphState.model_fields}
+        values = {
+            key: item for key, item in value.items() if key in GraphState.model_fields
+        }
         return GraphState.model_validate(values)
 
     def run(self, state: GraphState, thread_id: str) -> GraphState:

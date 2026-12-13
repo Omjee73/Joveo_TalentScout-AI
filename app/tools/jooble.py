@@ -1,125 +1,156 @@
-"""Jooble jobs API tool for TalentScout AI.
+"""Bounded, credential-safe Jooble search tool."""
 
-Provides a LangChain `@tool` that searches real job postings via the
-Jooble public API.  Credentials are read from the environment and never
-exposed in tool responses or logs.
-
-API reference: https://jooble.org/api/
-
-Environment (via .env or environment variables):
-  JOOBLE_API_KEY — Jooble application key (MANDATORY for live mode)
-
-Safety:
-  - Request URLs containing the API key are redacted from logs and
-    exception messages.
-  - Bounded HTTP timeout and retries.
-  - Safe error messages (no raw API responses leaked).
-  - Graceful degradation when the API is unavailable.
-"""
+from __future__ import annotations
 
 import re
-from typing import Dict, List, Any
+from datetime import datetime, timezone
+from typing import Annotated, Any
 
 import requests
 from langchain_core.tools import tool
+from pydantic import Field
+
+
+class JoobleAPIError(RuntimeError):
+    """Sanitized Jooble failure; never includes request URLs or API keys."""
+
+    def __init__(
+        self,
+        status_code: int | None,
+        message: str,
+        request_attempts: int = 0,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.request_attempts = request_attempts
 
 
 def _redact_url(url: str) -> str:
-    """Remove the API key from a Jooble URL for safe logging."""
-
-    # Pattern: .../api/sk-xxx
     return re.sub(r"/api/[^/\s]+", "/api/REDACTED", url)
+
+
+def _post_with_retries(
+    url: str,
+    payload: dict[str, Any],
+    timeout: int,
+    retries: int,
+) -> tuple[Any, int]:
+    safe_url = _redact_url(url)
+    for attempt in range(retries + 1):
+        try:
+            response = requests.post(url, json=payload, timeout=timeout)
+        except requests.Timeout as error:
+            if attempt < retries:
+                continue
+            raise JoobleAPIError(
+                None,
+                f"Jooble request timed out after {timeout}s.",
+                request_attempts=attempt + 1,
+            ) from error
+        except requests.RequestException as error:
+            if attempt < retries:
+                continue
+            raise JoobleAPIError(
+                None,
+                "Could not connect to Jooble.",
+                request_attempts=attempt + 1,
+            ) from error
+
+        if response.status_code == 429:
+            raise JoobleAPIError(
+                429,
+                "Jooble returned HTTP 429; its daily request limit may be exhausted.",
+                request_attempts=attempt + 1,
+            )
+        if response.status_code >= 500 and attempt < retries:
+            continue
+        if response.status_code < 200 or response.status_code >= 300:
+            raise JoobleAPIError(
+                response.status_code,
+                f"Jooble returned HTTP {response.status_code} ({safe_url}).",
+                request_attempts=attempt + 1,
+            )
+        return response, attempt + 1
+    raise JoobleAPIError(None, "Jooble request did not produce a response.")
+
+
+def _normalize_response(response: Any, request_attempts: int) -> dict[str, Any]:
+    try:
+        data = response.json()
+    except ValueError as error:
+        raise JoobleAPIError(
+            response.status_code,
+            "Jooble returned invalid JSON.",
+            request_attempts=request_attempts,
+        ) from error
+    if not isinstance(data, dict):
+        raise JoobleAPIError(
+            response.status_code,
+            "Jooble returned an invalid response.",
+            request_attempts=request_attempts,
+        )
+
+    jobs = data.get("jobs", [])
+    if not isinstance(jobs, list):
+        raise JoobleAPIError(
+            response.status_code,
+            "Jooble returned an invalid jobs list.",
+            request_attempts=request_attempts,
+        )
+
+    retrieved_at = datetime.now(timezone.utc).isoformat()
+    normalized = [
+        {
+            "provider_job_id": str(job.get("id") or ""),
+            "title": str(job.get("title") or ""),
+            "employer": str(job.get("company") or ""),
+            "location": str(job.get("location") or ""),
+            "description": str(job.get("snippet") or ""),
+            "publication_date": None,
+            "last_updated_at": str(job.get("updated") or ""),
+            "salary": str(job.get("salary") or ""),
+            "employment_type": str(job.get("type") or ""),
+            "source": str(job.get("source") or ""),
+            "source_url": str(job.get("link") or ""),
+            "retrieval_timestamp": retrieved_at,
+        }
+        for job in jobs
+        if isinstance(job, dict)
+    ]
+    return {
+        "results": normalized,
+        "count": data.get("totalCount", len(normalized)),
+        "request_attempts": request_attempts,
+    }
 
 
 @tool
 def search_jobs(
     keywords: str,
     location: str,
-    page: int = 1,
-) -> Dict[str, Any]:
-    """Search real job postings by title and location using Jooble.
-
-    Args:
-        keywords: Job title or skills to search for (e.g. "Data Analyst").
-        location: City, region or country (e.g. "Bangalore, India").
-        page: Page number (1-indexed).  Jooble returns up to 50 results
-            per page.
-
-    Returns:
-        Dict with the Jooble API response.  Typical fields include:
-
-        - `results` — list of job summaries
-        - `count`   — total number of matching postings (may be estimated)
-
-    Raises:
-        ValueError — if JOOBLE_API_KEY is not configured.
-        requests.HTTPError — if Jooble returns a non-200 status.
-        requests.TimeoutException — if the request times out.
-    """
-
+    page: Annotated[int, Field(ge=1)] = 1,
+) -> dict[str, Any]:
+    """Search Jooble for a role and location. Use only the approved plan values."""
     from app.config import get_settings
 
-    api_key = get_settings().jooble_app_key
+    settings = get_settings()
+    api_key = settings.jooble_app_key
     if not api_key:
-        raise ValueError(
-            "JOOBLE_API_KEY environment variable not set. "
-            "Obtain a key at https://jooble.org/ and set it in .env."
-        )
+        raise ValueError("JOOBLE_API_KEY is not configured.")
+    if not keywords.strip() or not location.strip():
+        raise ValueError("Jooble search requires keywords and a location.")
 
     url = f"https://jooble.org/api/{api_key}"
-
     payload = {
-        "keywords": keywords,
-        "location": location,
+        "keywords": keywords.strip(),
+        "location": location.strip(),
         "page": page,
         "ResultOnPage": 50,
     }
-
-    # Redacted version for safe logging / error messages
-    safe_url = _redact_url(url)
-
-    try:
-        response = requests.post(
-            url,
-            json=payload,
-            timeout=30,
-        )
-        response.raise_for_status()
-        data = response.json()
-        jobs = data.get("jobs", data.get("results", []))
-        normalized = []
-        for index, job in enumerate(jobs):
-            normalized.append({
-                "provider_job_id": str(job.get("id") or job.get("link") or f"jooble-{index}"),
-                "title": job.get("title", ""),
-                "employer": job.get("company", job.get("source", "")),
-                "location": job.get("location", ""),
-                "description": job.get("snippet", ""),
-                "publication_date": job.get("updated") or job.get("date"),
-                "salary": job.get("salary", ""),
-                "employment_type": job.get("type", ""),
-                "source": job.get("source", ""),
-                "salary_min": None,
-                "salary_max": None,
-                "currency": "",
-                "salary_period": "",
-                "source_url": job.get("link", ""),
-                "retrieval_timestamp": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
-            })
-        return {"results": normalized, "count": data.get("totalCount", len(normalized))}
-
-    except requests.TimeoutException as exc:
-        raise requests.TimeoutException(
-            f"Jooble request timed out (30s). URL: {safe_url}"
-        ) from exc
-
-    except requests.HTTPError as exc:
-        # Return a safe, simplified error — never leak the API key
-        raise requests.HTTPError(
-            f"Jooble API error: {response.status_code if 'response' in dir() else 'unknown'}"
-        ) from exc
-
-    except requests.RequestException as exc:
-        raise requests.RequestException(
-            f"Failed to reach Jooble API: {exc}"
-        ) from exc
+    response, request_attempts = _post_with_retries(
+        url,
+        payload,
+        settings.request_timeout_seconds,
+        settings.max_transport_retries,
+    )
+    return _normalize_response(response, request_attempts)

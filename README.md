@@ -18,15 +18,20 @@ and produces a report with explicit data limitations.
 The current website's request path is:
 
 1. The user submits a hiring request through the UI or `POST /api/runs`.
-2. LangGraph parses it and asks up to four follow-up questions when important
-   fields are missing. The graph checkpoint pauses until answers arrive.
+2. LangGraph parses it and asks up to three context-specific MCQs per
+   clarification round (at most `MAX_CLARIFICATION_ROUNDS` rounds). The graph
+   pauses until answers arrive; vague role/location answers are not accepted.
 3. LangGraph builds a deterministic search plan and pauses for human approval.
-4. On approval, the graph calls Jooble for the requested pages (50 results per
-   page, bounded by `TARGET_POSTINGS`, `MAX_POSTINGS`, and `MAX_TOOL_CALLS`).
-5. Graph nodes deduplicate results, verify role and location, compute evidence-
-   based metrics, and validate the report before returning it.
-6. AIPipe supplies contextual questions and—only when enough verified postings
-   exist—an evidence-bounded narrative. It does not orchestrate the workflow.
+4. On approval, AIPipe may request Jooble pages through a bound `search_jobs`
+   tool. LangGraph validates every call against the approved query, location,
+   page sequence, and per-run limits before executing Jooble.
+5. Graph nodes deduplicate results, verify role/location/work arrangement/date,
+   and check evidence coverage. If coverage is low, they may search up to
+   `MAX_SEARCH_RETRIES` pre-approved related titles without relaxing location.
+6. AIPipe analyzes every verified posting in structured batches (at most
+   `BATCH_SIZE`, capped at 50). Python aggregates salary, employer, recency, and
+   skill metrics over the complete verified set, then validates the evidence-
+   linked report before returning it.
 
 The flowchart uses a plain-text diagram so it remains visible in GitHub and
 Markdown viewers that do not render Mermaid:
@@ -70,8 +75,9 @@ Markdown viewers that do not render Mermaid:
                                      | approved
                                      v
                          +-----------+----------+
+                         | AIPipe tool request  |
+                         | LangGraph validates  |
                          | Jooble paginated     |
-                         | job search           |
                          +-----------+----------+
                                      |
                                      v
@@ -81,22 +87,30 @@ Markdown viewers that do not render Mermaid:
                          +-----------+----------+
                                      |
                                      v
-                         +-----------+----------+
-                         | Deterministic metrics|
-                         +-----------+----------+
+                         +-----------+-----------+
+                         | Coverage sufficient?  |
+                         +-----+-------------+---+
+                               | no          | yes/limit reached
+                               v             |
+                    +----------+----------+  |
+                    | Broaden vetted role |  |
+                    | keep other filters  |  |
+                    +----------+----------+  |
+                               |             |
+                               +-----> fetch |
+                                             v
+                         +-----------+-----------+
+                         | AIPipe structured    |
+                         | batches (all evidence)|
+                         +-----------+-----------+
                                      |
-                        +------------+------------+
-                        | Enough verified evidence?|
-                        +------+------------------+
-                               | yes          | no
-                               v              v
-                     +---------+-------+  +---+----------------+
-                     | AIPipe market   |  | Insufficient-data  |
-                     | narrative       |  | report / fallback  |
-                     +---------+-------+  +---+----------------+
-                               |              |
-                               +-------+------+
-                                       v
+                                     v
+                         +-----------+-----------+
+                         | Python metrics +      |
+                         | evidence validation   |
+                         +-----------+-----------+
+                                     |
+                                     v
                          +-------------+----------+
                          | Validate + return      |
                          | evidence-backed report |
@@ -106,24 +120,29 @@ Markdown viewers that do not render Mermaid:
 ### What AIPipe does
 
 AIPipe is an OpenRouter-compatible LLM gateway, configured in `app/llm.py` with
-the `AIPIPE_TOKEN` and `AIPIPE_MODEL` environment variables. In the live
-FastAPI flow, it has two uses:
+the `AIPIPE_TOKEN` and `AIPIPE_MODEL` environment variables. In the live FastAPI
+flow, it has three model-assisted responsibilities:
 
-- **Clarification questions:** When a request is missing or underspecifies role,
-  location/country, seniority, or work arrangement, AIPipe may generate
-  request-specific MCQs. The response is parsed and restricted to supported
-  fields and bounded option counts.
-- **Market narrative:** When the number of role-and-location-verified postings
-  reaches `MIN_RELEVANT_POSTINGS` (30 by default), AIPipe may summarize the
-  supplied evidence and suggest a hiring outlook. It receives up to 12 posting
-  summaries and is instructed not to invent missing facts.
+- **Clarification questions:** When role, location/country, seniority, or work
+  arrangement is missing or ambiguous, AIPipe may generate request-specific
+  MCQs. The response is parsed, restricted to fields actually missing, and
+  limited to three questions per round. Local fallback questions are available.
+- **Jooble tool selection:** After approval, AIPipe can request pages from the
+  bound `search_jobs` tool. LangGraph—not the model—enforces the user's approved
+  keywords/location, sequential page limit, posting limit, and tool-call limit.
+  Jooble results are returned to the model as tool messages; AIPipe cannot
+  directly change filters or issue arbitrary HTTP requests.
+- **Market findings:** All verified postings are sent to AIPipe in structured
+  batches of at most `BATCH_SIZE` (maximum 50). Each model finding must cite
+  evidence IDs from its batch. Invalid citations or failed batches are excluded
+  and reduce reported analysis coverage.
 
-AIPipe does **not** control graph routing, pause for user approval, search jobs,
-verify locations or titles, or calculate salary medians. Those responsibilities
-belong to LangGraph, Jooble, and deterministic Python nodes. A configured token
-is not proof that a model call works: provider access and available account
-credits are required. `/health` reports whether a token is configured, but does
-not verify a live AIPipe request.
+AIPipe does **not** control graph routing, pause for user approval, verify
+locations or titles, or calculate salary/employer/skill aggregates. Those
+responsibilities belong to LangGraph and deterministic Python nodes. A
+configured token is not proof that a model call works: provider access and
+available account credits are required. `/health` reports whether a token is
+configured, but does not verify a live AIPipe request.
 
 ### What Jooble does
 
@@ -133,9 +152,10 @@ It can request multiple pages (up to 50 results per page), bounded by the
 configured target, maximum posting count, and tool-call limit. It does not
 broaden the requested location.
 
-The adapter normalizes provider results into fields such as title, employer,
-location, short description snippet, publication date, salary, employment type,
-source, and source URL. Jooble search results are snippets, not complete job
+The adapter normalizes provider results into fields such as stable provider job
+ID, title, employer, location, short description snippet, salary, employment
+type, source, source URL, and `last_updated_at`. Jooble's `updated` value is not
+treated as a publication date. Search results are snippets, not complete job
 descriptions, so the app may not have enough text to identify all skills or
 requirements.
 
@@ -145,13 +165,19 @@ Before calculating metrics, the graph:
   and Bengaluru, and Mumbai and Bombay, are recognized as aliases.
 - Checks that meaningful terms from the requested role appear in the posting
   title.
+- Enforces the approved work arrangement and known date range using provider
+  snippets and the provider's last-updated date where available.
+- Retries transient Jooble transport/server failures within a configured bound;
+  HTTP 429 is not retried. Credentials are excluded from error messages.
 - Keeps raw retrieved samples visible while marking unverified results as
   excluded; excluded postings do not contribute to market metrics.
 
 The report does not infer a salary or skill when the verified snippets do not
-support one. Salary values are annualized only when a period can be identified;
-a median is reported only for comparable annual values in one currency. No
-currency conversion is performed.
+support one. Salary figures are normalized to an annual basis using stated
+hourly/weekly/monthly assumptions; comparisons include one currency only and do
+not perform currency conversion. It reports percentile ranges, disclosure rate,
+skill counts with evidence IDs, named employers, last-updated recency, and
+analysis coverage where supported.
 
 ### Is the LangGraph agent running?
 
@@ -173,22 +199,49 @@ LangGraph and AIPipe do different jobs:
 - **LangGraph:** workflow control, state, branching, checkpoints, and human
   interrupts.
 - **AIPipe:** language-model calls made by selected nodes—for contextual MCQs
-  and evidence-grounded market narrative.
+  and evidence-grounded findings, plus bounded requests to the approved Jooble
+  tool.
 - **Jooble:** external job-search data source.
 - **Python report nodes:** deduplication, role/location verification, metrics,
   fallbacks, and output validation.
+
+## Design choices and trade-offs
+
+- **LangGraph instead of a single route handler:** clarification and plan
+  approval pause the run, then resume the same typed state. A plain function
+  chain would be smaller but would duplicate checkpoint and resume behavior.
+- **AIPipe tool calling instead of model-owned HTTP:** the model can request
+  only `search_jobs`; Python verifies the exact approved query, location, page
+  order, and limits before Jooble is called.
+- **Structured, bounded analysis instead of unconstrained report generation:**
+  each batch returns typed findings with evidence IDs. Python calculates totals
+  and salary/skill/employer metrics so model text cannot invent those counts.
+- **Jooble evidence without synthetic fallbacks:** when the provider is
+  unavailable, the run reports failure or partial data rather than fabricating
+  job postings.
+- **In-memory checkpointing for local use:** `MemorySaver` is simple to run
+  locally, but production or multi-worker deployments need a persistent,
+  shared checkpointer and authentication.
+- **Explicit salary annualization:** hourly, weekly, and monthly amounts use
+  fixed 2,080-hour, 52-week, and 12-month conversions. These assumptions are
+  shown in the report; local schedules, benefits, and exchange rates are not
+  inferred.
 
 ## Fallbacks and data-quality behavior
 
 | Situation | Current behavior |
 | --- | --- |
-| Request has missing or generic details | Ask up to four contextual MCQs. |
-| AIPipe is not configured, errors, or returns unusable questions | Use locally generated contextual MCQs; provider errors are returned as a notice. |
+| Request has missing or generic details | Ask at most three contextual MCQs per round; repeat only while required details remain missing and the round cap allows it. |
+| AIPipe is not configured, errors, or returns unusable questions | Use locally generated contextual MCQs; filter model questions to fields actually missing and show provider errors as a notice. |
+| User gives a vague role or location | Do not accept it as a search constraint; ask again within the clarification limit, then fail explicitly if no specific role/location is available. |
+| Jooble times out or returns a server error | Retry within `MAX_TRANSPORT_RETRIES`; retain earlier results and report a warning if a later page fails. |
+| Jooble returns HTTP 429 | Do not retry; explain that the provider request limit may be exhausted. |
 | Jooble credentials are missing or the API request fails | The graph marks the run failed with an explicit error; live mode does not substitute fictional jobs. |
-| No postings verify both the requested role and location | Keep verified counts at zero, explain exclusions, and do not infer salary or skills. |
-| Fewer than `MIN_RELEVANT_POSTINGS` postings verify | Mark the hiring outlook `insufficient_data` and skip AIPipe market synthesis. |
-| AIPipe market analysis fails with enough evidence | Include a warning and use the local summary/outlook fallback; do not present the failed call as AI success. |
-| Salary is absent, unparsable, non-annual without a known conversion, or mixed across currencies | Report salary as unavailable rather than inventing a comparable median. |
+| Search coverage is below `MIN_RELEVANT_POSTINGS` | Try up to `MAX_SEARCH_RETRIES` pre-approved related job titles, keeping the location and other filters fixed. |
+| No postings verify both the requested role and location | Keep verified counts at zero, explain exclusions, and do not infer salary, skills, demand, or outlook. |
+| Fewer than `MIN_RELEVANT_POSTINGS` postings verify | Still analyze available evidence, but report hiring outlook as `insufficient_data`. |
+| One or more AIPipe analysis batches fail | Exclude failed batches from analyzed coverage; report warnings and withhold the overall outlook unless all verified postings were analyzed. |
+| Salary is absent, unparsable, or currencies are mixed | Report salary as unavailable rather than inventing a comparable median or converting currencies. |
 | Demo mode is enabled | The graph still runs, but it skips AIPipe-generated questions and Jooble search. No synthetic postings are inserted; the report explains that evidence is unavailable. |
 
 The current default `MIN_RELEVANT_POSTINGS` is 30. A small or mismatched Jooble
@@ -248,14 +301,17 @@ Names are case-insensitive.
 | `AIPIPE_MODEL` | `openai/gpt-4.1-nano` | Model selected by the AIPipe client. |
 | `JOOBLE_API_KEY` | unset | Required by the Jooble search tool for live search. |
 | `ENABLE_DEMO_MODE` | `false` | Runs the same graph with provider calls skipped and no synthetic postings. |
-| `MIN_RELEVANT_POSTINGS` | `30` | Minimum verified sample before the graph requests AIPipe market synthesis or assigns a directional outlook. |
+| `MIN_RELEVANT_POSTINGS` | `30` | Minimum verified sample before assigning a directional hiring outlook. Evidence analysis may still run below this threshold. |
 | `TARGET_POSTINGS` | `100` | Desired number of Jooble summaries; the graph requests enough 50-result pages, subject to the maximum limits. |
-| `REQUEST_TIMEOUT_SECONDS` | `30` | Used by the AIPipe client. The Jooble wrapper currently uses its own 30-second timeout. |
+| `REQUEST_TIMEOUT_SECONDS` | `30` | Per-request timeout for AIPipe and Jooble. |
 | `APP_ENV` | `development` | Environment label exposed by health/config responses. |
 | `APP_HOST`, `APP_PORT` | `0.0.0.0`, `7860` | Application settings; the Uvicorn command above explicitly supplies its host and port. |
 | `MAX_POSTINGS` | `300` | Upper bound on retained Jooble summaries. |
 | `MAX_CLARIFICATION_ROUNDS` | `2` | Maximum times the graph may request unanswered clarification fields. |
 | `MAX_TOOL_CALLS` | `12` | Upper bound on Jooble page requests per run. |
+| `MAX_SEARCH_RETRIES` | `2` | Maximum coverage-driven searches using approved related titles. |
+| `BATCH_SIZE` | `50` | Maximum verified postings sent to AIPipe in one structured analysis call (hard-capped at 50). |
+| `MAX_TRANSPORT_RETRIES` | `1` | Additional Jooble retries for timeouts, connection failures, and server errors; HTTP 429 is never retried. |
 
 Keep `.env` private. `.env.example` contains placeholders only and is safe to
 copy as a starting point.
@@ -317,8 +373,9 @@ The JSON report distinguishes:
 - Results with a verified location
 - Results with both verified role and location (the metric sample)
 - Distinct employers, when present
-- Salary disclosure and comparable median, when supported
-- Keyword-extracted skills, when found in verified title/snippet text
+- Salary disclosure, annualized median, and middle-50 range, when supported
+- Keyword-extracted skill counts, denominators, and evidence IDs
+- Named employers, last-updated recency, and AIPipe batch-analysis coverage
 - Source links, sample snippets, and explicit data limitations
 
 Jooble's snippet coverage is limited. An empty skill list or unavailable salary
@@ -331,27 +388,33 @@ sample-size gate, not a statistical guarantee.
 ```text
 .
 ├── app/
-│   ├── main.py                 # FastAPI handlers that start/resume graph runs
-│   ├── config.py               # Environment-backed settings
+│   ├── main.py                 # FastAPI handlers for starting and resuming runs
+│   ├── config.py               # Environment-backed, bounded settings
 │   ├── llm.py                  # AIPipe/OpenRouter-compatible LLM client
-│   ├── clarification.py        # MCQ generation, validation, local fallback
+│   ├── clarification.py        # MCQ validation, fallback, and vague-answer checks
 │   ├── agent/
 │   │   ├── graph.py            # Active LangGraph runtime and in-memory checkpointer
-│   │   ├── nodes.py            # Workflow, provider, and report nodes
-│   │   ├── routing.py          # Conditional workflow routing
+│   │   ├── nodes.py            # Workflow, tool orchestration, metrics, and report
+│   │   ├── routing.py          # Conditional clarification, coverage, and retry routes
 │   │   └── state.py            # Typed graph/run state
-│   ├── models/
-│   │   └── __init__.py         # Legacy report schemas; graph uses state.py
+│   ├── models/__init__.py      # Structured batch and validated brief schemas
 │   ├── services/
-│   │   ├── market_report.py    # Live evidence filters, metrics, and report builder
-│   │   ├── deduplication.py    # Posting fingerprint helper
-│   │   └── salary.py           # Legacy salary engine; not used by live reports
-│   ├── tools/
-│   │   └── jooble.py           # Jooble API adapter exposed as a LangChain tool
+│   │   ├── market_report.py    # Evidence validation, metrics, and report builder
+│   │   └── deduplication.py    # Stable provider/URL/content fingerprints
+│   ├── tools/jooble.py         # Bounded Jooble API adapter and LangChain tool
 │   ├── templates/              # Jinja HTML pages
 │   └── static/                 # Browser JavaScript and CSS
 ├── tests/
-│   └── test_clarification.py   # Focused behavior and report regressions
+│   ├── test_clarification.py   # MCQ and end-to-end graph regressions
+│   ├── test_market_report.py   # Batching, evidence, salary, and report tests
+│   └── test_jooble.py          # Provider normalization and bounded retry tests
+├── docs/
+│   ├── ASSESSMENT_COMPLIANCE.md
+│   ├── TEST_RESULTS.md
+│   ├── REQUIREMENT_TRACEABILITY.md
+│   ├── AGENT_FLOW.md
+│   ├── INTERVIEW_READINESS.md
+│   └── FINAL_SUBMISSION_CHECKLIST.md
 ├── .env.example                # Safe configuration template
 ├── .gitignore                  # Excludes local credentials, caches, and runtime data
 └── pyproject.toml              # Package metadata, dependencies, and pytest settings

@@ -51,6 +51,7 @@ class HiringRequest(BaseModel):
     country: str = ""
     seniority: str = ""
     work_arrangement: str = ""
+    currency: str = ""
     notes: str = ""
 
 
@@ -61,6 +62,7 @@ class SearchPlan(BaseModel):
     country_code: str = ""
     seniority: str = ""
     work_arrangement: str = ""
+    currency: str = ""
     date_range: str = "recent"
     target_posting_count: int = Field(default=100, gt=0)
     search_queries: list[str] = Field(default_factory=list)
@@ -88,6 +90,7 @@ class GraphState(BaseModel):
     country: str = ""
     seniority: str = ""
     work_arrangement: str = ""
+    currency: str = ""
 
     run_status: SearchStatus = SearchStatus.IDLE
     clarification_status: ClarificationStatus = ClarificationStatus.NONE
@@ -101,11 +104,18 @@ class GraphState(BaseModel):
     search_plan: SearchPlan | None = None
     approval_status: str = "pending"
     search_queries_generated: list[str] = Field(default_factory=list)
+    broadening_decisions: list[str] = Field(default_factory=list)
 
     search_attempts: int = 0
+    search_broadening_attempts: int = 0
     api_request_count: int = 0
+    tool_call_count: int = 0
+    tool_call_trace: list[dict[str, Any]] = Field(default_factory=list)
     retrieved_postings: list[dict[str, Any]] = Field(default_factory=list)
+    deduplicated_postings: list[dict[str, Any]] = Field(default_factory=list)
     unique_relevant_postings: list[dict[str, Any]] = Field(default_factory=list)
+    batch_results: list[dict[str, Any]] = Field(default_factory=list)
+    analysis_coverage: dict[str, int] = Field(default_factory=dict)
     aggregated_statistics: dict[str, Any] = Field(default_factory=dict)
     hiring_outlook: HiringOutlook = HiringOutlook.INSUFFICIENT_DATA
     aipipe_analysis: dict[str, Any] | None = None

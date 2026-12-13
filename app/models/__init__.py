@@ -1,235 +1,110 @@
-"""Pydantic models for TalentScout AI structured output."""
+"""Validated market-analysis and final-brief schemas."""
 
 from __future__ import annotations
 
-from typing import (
-    Dict,
-    List,
-    Optional,
-    Any,
-)
+from typing import Literal
 
-from pydantic import BaseModel, Field, Json
+from pydantic import BaseModel, Field
 
-from enum import Enum
-
-
-class ConfidenceLevel(str, Enum):
-    """Confidence level for evidence and insights."""
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
+Confidence = Literal["high", "medium", "low"]
+Outlook = Literal["favourable", "competitive", "hard to fill"]
+ReportOutlook = Literal[
+    "favourable", "competitive", "hard to fill", "insufficient_data"
+]
+InsightCategory = Literal["demand", "compensation", "skills"]
 
 
-# ---------------------------------------------------------------------------
-# Core market brief model
-# ---------------------------------------------------------------------------
+class MarketAnalysisFinding(BaseModel):
+    """A model-generated finding tied to supplied posting identifiers."""
+
+    finding: str = Field(min_length=1, max_length=400)
+    evidence_ids: list[str] = Field(min_length=1, max_length=10)
 
 
-class MarketBrief(BaseModel):
-    """The final structured market brief output."""
+class MarketBatchAnalysis(BaseModel):
+    """Structured AIPipe analysis for one bounded posting batch."""
 
-    model_config = {
-        "use_enum_values": True,
-    }
-
-    market_summary: str = Field(
-        description="Two-to-three sentence overview of the talent market."
+    market_summary: str = Field(min_length=1, max_length=700)
+    demand_findings: list[MarketAnalysisFinding] = Field(
+        default_factory=list, max_length=4
     )
-    insights: List[MarketInsight] = Field(
-        default_factory=list,
-        description="Evidence-backed market insights with confidence levels.",
+    compensation_findings: list[MarketAnalysisFinding] = Field(
+        default_factory=list, max_length=4
     )
-    suggested_job_title: str = Field(
-        description="Recommended job title for the search."
+    skills_findings: list[MarketAnalysisFinding] = Field(
+        default_factory=list, max_length=4
     )
-    recommended_salary_band: str = Field(
-        description="Recommended salary band, or 'unavailable'."
-    )
-    top_skills: List[str] = Field(
-        default_factory=list,
-        description="Top canonical skill names ranked by frequency."
-    )
-    hiring_outlook: str = Field(
-        description="One of: 'favourable', 'competitive', 'hard to fill'."
-    )
-    outlook_explanation: str = Field(
-        description="One-line evidence-backed explanation."
-    )
-    questions_answers: Dict[str, List[str]] = Field(
-        default_factory=dict,
-        description="Map of 'questions' and 'answers'."
-    )
-    search_attempts: int = Field(
-        default=0, description="Number of search/fetch attempts."
-    )
-    broadening_decisions: List[str] = Field(
-        default_factory=list,
-        description="Notes on broadening decisions."
-    )
-    postings_analyzed: int = Field(
-        default=0, description="Number of relevant postings analyzed."
-    )
-    assumptions_and_limitations: str = Field(
-        description="Combined assumptions and limitations narrative."
-    )
-    source_references: List[Any] = Field(
-        default_factory=list,
-        description="Stable references to source postings."
-    )
-    data_retrieval_timestamp: str = Field(
-        description="ISO-8601 timestamp of data retrieval."
-    )
-
-
-# ---------------------------------------------------------------------------
-# Market insight model
-# ---------------------------------------------------------------------------
+    hiring_outlook: Outlook | None = None
+    outlook_reason: str = Field(default="", max_length=400)
+    outlook_evidence_ids: list[str] = Field(default_factory=list, max_length=10)
 
 
 class MarketInsight(BaseModel):
-    """A single evidence-backed market insight."""
-    id: str = Field(description="Unique identifier for this insight.")
-    text: str = Field(description="The insight statement.")
-    confidence: str = Field(description="Confidence level: 'high', 'medium', 'low'.")
-    evidence_count: int = Field(description="Number of supporting observations.")
+    """Evidence-linked report finding with heuristic confidence."""
+
+    id: str
+    category: InsightCategory
+    finding: str
+    confidence: Confidence
+    evidence_count: int = Field(ge=0)
+    evidence_ids: list[str] = Field(default_factory=list)
 
 
-# ---------------------------------------------------------------------------
-# Compensation summary model
-# ---------------------------------------------------------------------------
+class SkillMetric(BaseModel):
+    """Skill frequency with an explicit posting denominator and evidence."""
+
+    skill: str
+    posting_count: int = Field(ge=0)
+    percentage: float = Field(ge=0, le=100)
+    denominator: int = Field(ge=0)
+    evidence_ids: list[str] = Field(default_factory=list)
 
 
-class CompensationSummary(BaseModel):
-    """Summary of compensation data from the analysis."""
-    median_salary: Optional[float] = Field(
-        default=None, description="Median annual salary."
-    )
-    p25_salary: Optional[float] = Field(
-        default=None, description="25th percentile annual salary."
-    )
-    p75_salary: Optional[float] = Field(
-        default=None, description="75th percentile annual salary."
-    )
-    middle_50_range: Optional[tuple] = Field(
-        default=None, description=" (p25, p75) salary range."
-    )
-    salary_disclosure_rate: float = Field(
-        default=0.0, description="Percentage of salaries employer-disclosed (0-100)."
-    )
-    valid_records: int = Field(
-        default=0, description="Number of valid salary records."
-    )
-    estimated_records: int = Field(
-        default=0, description="Number of provider-estimated salary records."
-    )
-    employer_disclosed: int = Field(
-        default=0, description="Number of employer-disclosed salary records."
-    )
+class EmployerMetric(BaseModel):
+    employer: str
+    posting_count: int = Field(ge=0)
 
 
-# ---------------------------------------------------------------------------
-# Demand summary model
-# ---------------------------------------------------------------------------
+class MarketBrief(BaseModel):
+    """Validated JSON contract shared by API and Markdown rendering."""
 
-
-class DemandSummary(BaseModel):
-    """Summary of demand-side signals."""
-    unique_postings: int = Field(description="Number of unique relevant postings.")
-    distinct_employers: int = Field(description="Number of distinct employers.")
-    recent_postings_30d: int = Field(description="Postings from the last 30 days.")
-    seniority_distribution: Dict[str, int] = Field(
-        default_factory=dict, description="Distribution by seniority."
-    )
-    location_distribution: Dict[str, int] = Field(
-        default_factory=dict, description="Distribution by location."
-    )
-    work_arrangement_distribution: Dict[str, int] = Field(
-        default_factory=lambda: {"remote": 0, "hybrid": 0, "onsite": 0},
-        description="Distribution by work arrangement type."
-    )
-    remote_ratio: float = Field(
-        default=0.0, description="Percentage remote (0-100)."
-    )
-    hybrid_ratio: float = Field(
-        default=0.0, description="Percentage hybrid (0-100)."
-    )
-    on_site_ratio: float = Field(
-        default=0.0, description="Percentage onsite (0-100)."
-    )
-
-
-# ---------------------------------------------------------------------------
-# Skill frequency model
-# ---------------------------------------------------------------------------
-
-
-class SkillFrequency(BaseModel):
-    """Frequency of a canonical skill across analyzed postings."""
-    skill_name: str = Field(description="Canonical skill name.")
-    posting_count: int = Field(
-        description="Number of postings mentioning this skill."
-    )
-    percentage: float = Field(
-        description="Percentage of analyzed postings (0-100)."
-    )
-    evidence_posting_ids: List[str] = Field(
-        default_factory=list,
-        description="Posting IDs that support this skill."
-    )
-    confidence: str = Field(description="Confidence: 'high', 'medium', 'low'.")
-
-
-# ---------------------------------------------------------------------------
-# Recommendations model
-# ---------------------------------------------------------------------------
-
-
-class Recommendations(BaseModel):
-    """Recommendations based on the market brief analysis."""
-    salary_recommendation: str = Field(
-        description="Recommended salary band or 'unavailable'."
-    )
-    skill_recommendations: List[str] = Field(
-        default_factory=list, description="Skill gaps or priorities."
-    )
-    search_recommendations: List[str] = Field(
-        default_factory=list, description="Suggested search plan adjustments."
-    )
-    outlook_recommendations: List[str] = Field(
-        default_factory=list, description="Actions based on hiring outlook."
-    )
-
-
-# ---------------------------------------------------------------------------
-# Hiring outlook model
-# ---------------------------------------------------------------------------
-
-
-class HiringOutlook(BaseModel):
-    """Hiring outlook with exactly one of: favourable, competitive, hard to fill."""
-    outlook: str = Field(description="One of: 'favourable', 'competitive', 'hard to fill'.")
-    explanation: str = Field(description="One-line evidence-backed reason.")
-    confidence: str = Field(description="Confidence: 'high', 'medium', 'low'.")
-
-
-# ---------------------------------------------------------------------------
-# Evidence record model
-# ---------------------------------------------------------------------------
-
-
-class EvidenceRecord(BaseModel):
-    """Stable evidence reference for a market insight."""
-    posting_id: str = Field(description="Provider job ID or canonical identifier.")
-    title: str = Field(description="Job title associated with the evidence.")
-    employer: str = Field(description="Employer associated with the evidence.")
-    source_url: str = Field(description="URL linking to the original posting.")
-    retrieval_timestamp: str = Field(
-        description="ISO-8601 timestamp when the posting was retrieved."
-    )
-    skill: Optional[str] = Field(
-        default=None, description="Skill this evidence supports (if applicable)."
-    )
-    insight_id: Optional[str] = Field(
-        default=None, description="Identifier of the insight this evidence supports."
-    )
+    market_summary: str
+    insights: list[MarketInsight] = Field(default_factory=list)
+    suggested_job_title: str
+    recommended_salary_band: str
+    top_skills: list[str] = Field(default_factory=list)
+    skill_metrics: list[SkillMetric] = Field(default_factory=list)
+    hiring_outlook: ReportOutlook
+    outlook_explanation: str
+    questions_answers: dict[str, list[str]] = Field(default_factory=dict)
+    search_attempts: int = Field(ge=0)
+    search_broadening_attempts: int = Field(ge=0)
+    broadening_decisions: list[str] = Field(default_factory=list)
+    tool_call_count: int = Field(ge=0)
+    api_request_count: int = Field(ge=0)
+    postings_analyzed: int = Field(ge=0)
+    postings_retrieved: int = Field(ge=0)
+    postings_unique: int = Field(ge=0)
+    postings_with_verified_location: int = Field(ge=0)
+    distinct_employers: int = Field(ge=0)
+    top_hiring_employers: list[EmployerMetric] = Field(default_factory=list)
+    recently_updated_30d: int = Field(ge=0)
+    median_salary: float | None = Field(default=None, ge=0)
+    p25_salary: float | None = Field(default=None, ge=0)
+    p75_salary: float | None = Field(default=None, ge=0)
+    middle_50_range: tuple[float, float] | None = None
+    salary_currency: str | None = None
+    salary_period: Literal["annual"] | None = None
+    salary_disclosure_rate: float = Field(ge=0, le=100)
+    comparable_salary_observation_count: int = Field(ge=0)
+    salary_annualization_assumptions: list[str] = Field(default_factory=list)
+    analysis_coverage: dict[str, int] = Field(default_factory=dict)
+    search_queries: list[str] = Field(default_factory=list)
+    run_notes: list[str] = Field(default_factory=list)
+    tool_call_trace: list[dict[str, object]] = Field(default_factory=list)
+    assumptions_and_limitations: str
+    source_references: list[dict[str, str]] = Field(default_factory=list)
+    sample_postings: list[dict[str, object]] = Field(default_factory=list)
+    data_limitations: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    data_retrieval_timestamp: str

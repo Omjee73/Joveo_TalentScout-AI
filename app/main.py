@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -18,17 +18,6 @@ from app.agent.graph import get_graph_instance
 from app.agent.nodes import validate_search_plan_edits
 from app.agent.state import GraphState, SearchStatus
 from app.config import get_settings
-from app.services.market_report import (
-    analyze_market_with_aipipe as _analyze_market_with_aipipe,
-    data_limitations as _data_limitations,
-    extract_top_skills as _extract_top_skills,
-    matches_requested_location as _matches_requested_location,
-    matches_requested_role as _matches_requested_role,
-    parse_salary_observations as _parse_salary_observations,
-    salary_currency_symbol as _salary_currency_symbol,
-    salary_summary as _salary_summary,
-)
-
 
 _APP_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(_APP_DIR / "templates"))
@@ -54,6 +43,31 @@ def _graph():
 
 def _load_run_state(run_id: str) -> GraphState | None:
     return _graph().get_state(run_id)
+
+
+def _validate_resume_action(state: GraphState, answers: dict[str, Any]) -> None:
+    action = answers.get("action")
+    if state.awaiting_input == "clarification" and action:
+        raise HTTPException(
+            status_code=409,
+            detail="Clarification answers are required before approving a search plan.",
+        )
+    if state.awaiting_input != "approval":
+        return
+    if action not in {"approve", "edit", "reject"}:
+        raise HTTPException(
+            status_code=400,
+            detail="A search-plan action is required: approve, edit, or reject.",
+        )
+    if action == "edit":
+        if state.search_plan is None:
+            raise HTTPException(
+                status_code=409, detail="No search plan is available to edit."
+            )
+        try:
+            validate_search_plan_edits(state.search_plan, answers.get("plan"))
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 def _status_for_state(state: GraphState) -> str:
@@ -96,26 +110,6 @@ def _run_response(state: GraphState) -> dict[str, Any]:
     if state.warnings:
         response["warnings"] = state.warnings
     return response
-
-
-def _sanitize_brief(brief: dict[str, Any]) -> dict[str, Any]:
-    safe_keys = {
-        "market_summary",
-        "insights",
-        "suggested_job_title",
-        "recommended_salary_band",
-        "top_skills",
-        "hiring_outlook",
-        "outlook_explanation",
-        "questions_answers",
-        "search_attempts",
-        "broadening_decisions",
-        "postings_analyzed",
-        "assumptions_and_limitations",
-        "source_references",
-        "data_retrieval_timestamp",
-    }
-    return {key: value for key, value in brief.items() if key in safe_keys}
 
 
 @asynccontextmanager
@@ -266,29 +260,14 @@ async def resume_run(run_id: str, request: Request) -> JSONResponse:
         raise HTTPException(status_code=404, detail="Run not found")
     if state.awaiting_input is None:
         return JSONResponse(content=_run_response(state))
-    action = answers.get("action")
-    if state.awaiting_input == "clarification" and action:
-        raise HTTPException(
-            status_code=409,
-            detail="Clarification answers are required before approving a search plan.",
-        )
-    if state.awaiting_input == "approval" and action not in {"approve", "edit", "reject"}:
-        raise HTTPException(
-            status_code=400,
-            detail="A search-plan action is required: approve, edit, or reject.",
-        )
-    if state.awaiting_input == "approval" and action == "edit":
-        if state.search_plan is None:
-            raise HTTPException(status_code=409, detail="No search plan is available to edit.")
-        try:
-            validate_search_plan_edits(state.search_plan, answers.get("plan"))
-        except ValueError as error:
-            raise HTTPException(status_code=400, detail=str(error)) from error
+    _validate_resume_action(state, answers)
 
     try:
         state = await run_in_threadpool(_graph().resume, run_id, answers)
     except KeyError as error:
-        raise HTTPException(status_code=404, detail="Run checkpoint not found") from error
+        raise HTTPException(
+            status_code=404, detail="Run checkpoint not found"
+        ) from error
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     except Exception as error:
@@ -330,7 +309,8 @@ async def get_run_events(run_id: str) -> JSONResponse:
     events.extend({"step": "Error", "status": error} for error in state.errors)
     return JSONResponse(
         content={
-            "final": state.run_status in {
+            "final": state.run_status
+            in {
                 SearchStatus.COMPLETED,
                 SearchStatus.FAILED,
                 SearchStatus.REJECTED,

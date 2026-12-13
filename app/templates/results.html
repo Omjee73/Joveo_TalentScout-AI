@@ -39,13 +39,23 @@
                         <span class="metric-value" id="postingsRetrieved">0</span>
                     </div>
                     <div class="metric">
-                        <span class="metric-label">Reported Salary Median</span>
+                        <span class="metric-label">Median Annualized Salary</span>
                         <span class="metric-value" id="medianSalary">—</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Middle 50% Salary Range</span>
+                        <span class="metric-value" id="salaryRange">Unavailable</span>
                     </div>
                     <div class="metric">
                         <span class="metric-label">Salary Disclosure</span>
                         <span class="metric-value" id="salaryDisclosure">0%</span>
                     </div>
+                    <div class="metric">
+                        <span class="metric-label">Updated in Last 30 Days</span>
+                        <span class="metric-value" id="recentlyUpdated">0</span>
+                    </div>
+                    <h4>Top hiring employers</h4>
+                    <ul id="topEmployers"><li>Loading...</li></ul>
                 </div>
                 
                 <div class="skills-card">
@@ -110,22 +120,46 @@
             document.getElementById('postingsRetrieved').textContent = brief.postings_retrieved || 0;
 
             const median = brief.median_salary;
+            const currencySymbols = {
+                INR: '₹', GBP: '£', EUR: '€', USD: '$', CAD: 'CA$',
+                AUD: 'A$', SGD: 'S$', AED: 'AED ', UAH: '₴', JPY: '¥',
+                CHF: 'CHF ', NZD: 'NZ$'
+            };
+            const symbol = currencySymbols[brief.salary_currency] || (brief.salary_currency ? brief.salary_currency + ' ' : '');
             document.getElementById('medianSalary').textContent =
                 median !== null && median !== undefined
-                    ? (brief.salary_currency === 'INR' ? '₹' : brief.salary_currency === 'GBP' ? '£' : brief.salary_currency === 'EUR' ? '€' : brief.salary_currency === 'USD' ? '$' : '')
-                        + Number(median).toLocaleString(undefined, {maximumFractionDigits: 0})
+                    ? symbol + Number(median).toLocaleString(undefined, {maximumFractionDigits: 0})
+                    : 'Unavailable';
+            const range = brief.middle_50_range;
+            document.getElementById('salaryRange').textContent =
+                range && range.length === 2
+                    ? symbol + Number(range[0]).toLocaleString(undefined, {maximumFractionDigits: 0})
+                        + ' – ' + symbol + Number(range[1]).toLocaleString(undefined, {maximumFractionDigits: 0})
                     : 'Unavailable';
 
             const disclosure = brief.salary_disclosure_rate || 0;
             document.getElementById('salaryDisclosure').textContent = disclosure + '%';
+            document.getElementById('recentlyUpdated').textContent = brief.recently_updated_30d || 0;
+
+            const employersList = document.getElementById('topEmployers');
+            employersList.replaceChildren();
+            (brief.top_hiring_employers || []).forEach(function(item) {
+                const li = document.createElement('li');
+                li.textContent = item.employer + ' (' + item.posting_count + ')';
+                employersList.appendChild(li);
+            });
+            if (!employersList.children.length) {
+                employersList.innerHTML = '<li>No employer names reported</li>';
+            }
 
             const skillsList = document.getElementById('topSkills');
             skillsList.innerHTML = '';
-            const skills = brief.top_skills || [];
+            const skills = brief.skill_metrics || [];
             if (skills.length) {
                 skills.forEach(function(skill) {
                     const li = document.createElement('li');
-                    li.textContent = typeof skill === 'string' ? skill : skill.name;
+                    li.textContent = skill.skill + ': ' + skill.posting_count + '/'
+                        + skill.denominator + ' postings (' + skill.percentage + '%)';
                     skillsList.appendChild(li);
                 });
             } else {
@@ -173,9 +207,9 @@
                     description.textContent = posting.description;
                     article.appendChild(description);
                 }
-                if (posting.publication_date) {
+                if (posting.last_updated_at) {
                     const date = document.createElement('p');
-                    date.textContent = 'Updated: ' + posting.publication_date;
+                    date.textContent = 'Last updated: ' + posting.last_updated_at;
                     article.appendChild(date);
                 }
                 if (posting.source_url) {
@@ -210,7 +244,8 @@
                     div.innerHTML = '<strong></strong>'
                         + '<span class="confidence-badge confidence-' + confidence + '"></span>'
                         + '<span class="evidence-count"></span>';
-                    div.querySelector('strong').textContent = insight.text || '';
+                    div.querySelector('strong').textContent = (insight.category || 'finding') + ': '
+                        + (insight.finding || '');
                     div.querySelector('.confidence-badge').textContent = confidence;
                     div.querySelector('.evidence-count').textContent = '(' + (insight.evidence_count || 0) + ' postings)';
                     insightsEl.appendChild(div);

@@ -32,7 +32,9 @@ class Settings(BaseSettings):
     # Jooble jobs API
     jooble_app_key: str | None = Field(
         default=None,
-        validation_alias=AliasChoices("JOOBLE_API_KEY", "JOOBLE_APP_KEY", "TS_JOOBLE_APP_KEY"),
+        validation_alias=AliasChoices(
+            "JOOBLE_API_KEY", "JOOBLE_APP_KEY", "TS_JOOBLE_APP_KEY"
+        ),
         description="Jooble API Key",
     )
 
@@ -47,6 +49,18 @@ class Settings(BaseSettings):
         default=30, description="Minimum relevant postings to proceed"
     )
     max_postings: int = Field(default=300, description="Maximum postings to retrieve")
+    max_search_retries: int = Field(
+        default=2,
+        ge=0,
+        le=2,
+        description="Maximum title-broadening searches after the initial search",
+    )
+    batch_size: int = Field(
+        default=50,
+        ge=1,
+        le=50,
+        description="Maximum postings analyzed in one AIPipe request",
+    )
     max_clarification_rounds: int = Field(
         default=2, description="Maximum clarification rounds"
     )
@@ -55,8 +69,12 @@ class Settings(BaseSettings):
     request_timeout_seconds: int = Field(
         default=30, description="HTTP request timeout in seconds"
     )
-    max_tool_calls: int = Field(
-        default=12, description="Maximum tool calls per run"
+    max_tool_calls: int = Field(default=12, description="Maximum tool calls per run")
+    max_transport_retries: int = Field(
+        default=1,
+        ge=0,
+        le=1,
+        description="Maximum retry for transient Jooble network/server failures",
     )
     enable_demo_mode: bool = Field(
         default=False,
