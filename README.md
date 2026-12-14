@@ -1,4 +1,4 @@
-# TalentScout AI - Omjee Gupta
+# TalentScout AI
 
 TalentScout AI is a FastAPI application for exploring job-market evidence for a
 role and location. It collects a request, asks follow-up questions when important
@@ -290,6 +290,10 @@ To run the tests:
 python -m pytest -q
 ```
 
+The [`samples/`](./samples/) directory contains offline graph runs for one
+clear request and one ambiguous request. They exercise the graph pauses without
+calling providers; their zero-posting reports are not live market results.
+
 ## Configuration
 
 Settings are loaded from `.env` and environment variables by `app/config.py`.
@@ -408,6 +412,7 @@ sample-size gate, not a statistical guarantee.
 │   ├── test_clarification.py   # MCQ and end-to-end graph regressions
 │   ├── test_market_report.py   # Batching, evidence, salary, and report tests
 │   └── test_jooble.py          # Provider normalization and bounded retry tests
+├── samples/                    # Clear and ambiguous offline run examples
 ├── docs/
 │   ├── ASSESSMENT_COMPLIANCE.md
 │   ├── TEST_RESULTS.md

@@ -7,6 +7,24 @@ It does not claim that external services, production deployment, or a live
 credentialed run were verified. Statuses distinguish code/test evidence from
 manual work still required.
 
+## Submission requirement checklist
+
+| Requirement | Status | Evidence |
+| --- | --- | --- |
+| Typed-state LangGraph `StateGraph` | PASS (local) | `app/agent/state.py` defines `GraphState`; `app/agent/graph.py` compiles `StateGraph(GraphState)`. |
+| Clarification pause with `interrupt()`, `Command(resume=...)`, and checkpointer | PASS (local) | `app/agent/nodes.py`, `app/agent/graph.py`; API tests cover pause/resume. |
+| Conditional routing for clarification and bounded coverage retries | PASS (local) | `app/agent/routing.py`; retry count is capped by `MAX_SEARCH_RETRIES` (default 2). |
+| Jooble API exposed as LangChain `@tool` and bound to the model | PASS (mocked) | `app/tools/jooble.py`, `app/agent/nodes.py`; live provider call not verified. |
+| Pydantic brief with JSON and Markdown exports | PASS (local) | `app/models/__init__.py`, `app/services/market_report.py`, `app/main.py`. |
+| Clear and ambiguous sample runs under `samples/` | PASS (offline demo) | `samples/clear-request.json`, `samples/ambiguous-request.json`; no external calls or synthetic jobs. |
+| Optional web UI handling clarification pause | IMPLEMENTED (local) | `app/templates/clarify.html`, `app/static/app.js`; deployed browser behavior not verified. |
+| Optional live deployment | NOT IMPLEMENTED / NOT VERIFIED | No deployed application URL or deployment evidence is included. |
+| Optional second search-plan approval pause | IMPLEMENTED (local) | `approval_node` in `app/agent/nodes.py`; approval/edit behavior covered by tests. |
+| Optional parallel analysis with LangGraph `Send` | NOT IMPLEMENTED | Analysis batches are processed sequentially; no `Send` fan-out is used. |
+| Optional malformed-output retry or fallback model | NOT IMPLEMENTED | Invalid/failed analysis batches are excluded and reported; there is no alternate-model retry. |
+| Optional LangGraph Store memory across runs | NOT IMPLEMENTED | `MemorySaver` checkpoints active runs only and does not provide long-term cross-run memory. |
+| Setup and trade-off notes | PASS (documented) | `README.md` documents Python 3.11+, credentials, provider rate-limit handling, and in-memory checkpoint limitations. |
+
 | Area | Status | Evidence and limitation |
 | --- | --- | --- |
 | Live web/API workflow uses LangGraph | PASS (local) | FastAPI starts and resumes `TalentScoutGraph`; graph tests exercise clarification, approval, search, and report paths. |

@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "scenario": "clear",
+  "run_id": "sample-clear-001",
+  "mode": "offline_demo_no_external_provider_calls",
+  "request": "Data Analyst, Bangalore, India, Senior, Remote",
+  "steps": [
+    {
+      "status": "search_plan_pending",
+      "clarification_questions": []
+    },
+    {
+      "status": "completed",
+      "action": "approved_search_plan"
+    }
+  ],
+  "search_plan": {
+    "primary_title": "Data Analyst",
+    "geographic_constraints": "Bangalore, India",
+    "country_code": "IN",
+    "seniority": "senior",
+    "work_arrangement": "remote",
+    "search_queries": ["senior Data Analyst"],
+    "approved": true
+  },
+  "final_status": "completed",
+  "report_json_excerpt": {
+    "market_summary": "No retrieved postings could be verified against Data Analyst in Bangalore, India. No demand, compensation, or skill conclusion is supported by this run.",
+    "hiring_outlook": "insufficient_data",
+    "postings_retrieved": 0,
+    "postings_unique": 0,
+    "postings_analyzed": 0,
+    "median_salary": null,
+    "top_skills": []
+  },
+  "report_markdown_excerpt": "# TalentScout AI Market Brief\n\n**Role:** Data Analyst\n\nNo retrieved postings could be verified against Data Analyst in Bangalore, India. No demand, compensation, or skill conclusion is supported by this run.\n\n- Postings retrieved: 0\n- Hiring outlook: insufficient_data\n- Salary range: Unavailable",
+  "warnings": [
+    "Demo mode skips live Jooble search; no synthetic postings were added.",
+    "Demo mode skips live Jooble search; no synthetic postings were added.",
+    "Demo mode skips live Jooble search; no synthetic postings were added."
+  ]
+}

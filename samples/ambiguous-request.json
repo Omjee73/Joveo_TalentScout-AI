@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "scenario": "ambiguous",
+  "run_id": "sample-ambiguous-001",
+  "mode": "offline_demo_no_external_provider_calls",
+  "request": "Engineer, Texas",
+  "steps": [
+    {
+      "status": "awaiting_clarification",
+      "questions": [
+        "Which specific role should we search for?",
+        "Which country is Texas in?",
+        "What seniority level should the search target?"
+      ],
+      "answers": {
+        "role": "Software Engineer",
+        "country": "United States",
+        "seniority": "Senior"
+      }
+    },
+    {
+      "status": "awaiting_clarification",
+      "questions": ["What work arrangement should we include?"],
+      "answers": {
+        "work_arrangement": "Remote"
+      }
+    },
+    {
+      "status": "search_plan_pending",
+      "action": "approved_search_plan"
+    },
+    {
+      "status": "completed"
+    }
+  ],
+  "search_plan": {
+    "primary_title": "Software Engineer",
+    "geographic_constraints": "Texas, United States",
+    "country_code": "US",
+    "seniority": "Senior",
+    "work_arrangement": "Remote",
+    "search_queries": ["Senior Software Engineer"],
+    "approved": true
+  },
+  "final_status": "completed",
+  "report_json_excerpt": {
+    "market_summary": "No retrieved postings could be verified against Software Engineer in Texas, United States. No demand, compensation, or skill conclusion is supported by this run.",
+    "hiring_outlook": "insufficient_data",
+    "postings_retrieved": 0,
+    "postings_unique": 0,
+    "postings_analyzed": 0,
+    "median_salary": null,
+    "top_skills": []
+  },
+  "report_markdown_excerpt": "# TalentScout AI Market Brief\n\n**Role:** Software Engineer\n\nNo retrieved postings could be verified against Software Engineer in Texas, United States. No demand, compensation, or skill conclusion is supported by this run.\n\n- Postings retrieved: 0\n- Hiring outlook: insufficient_data\n- Salary range: Unavailable",
+  "warnings": [
+    "Demo mode skips live Jooble search; no synthetic postings were added.",
+    "Demo mode skips live Jooble search; no synthetic postings were added.",
+    "Demo mode skips live Jooble search; no synthetic postings were added."
+  ]
+}

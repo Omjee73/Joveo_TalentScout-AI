@@ -279,14 +279,16 @@ def plan_node(state: GraphState) -> GraphState:
         assumptions.append(f"Additional user context: {request.notes}")
 
     title_variants = _related_title_variants(request.title)
-    initial_query = (
-        " ".join(
-            part
-            for part in (request.seniority, request.title)
-            if part and part.lower() not in request.title.lower()
-        ).strip()
-        or request.title
-    )
+    initial_query_parts = []
+    if request.seniority and not re.search(
+        rf"(?<![a-z]){re.escape(request.seniority)}(?![a-z])",
+        request.title,
+        re.IGNORECASE,
+    ):
+        initial_query_parts.append(request.seniority)
+    if request.title:
+        initial_query_parts.append(request.title)
+    initial_query = " ".join(initial_query_parts)
     state.search_plan = SearchPlan(
         primary_title=request.title,
         title_variants=title_variants,

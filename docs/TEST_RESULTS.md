@@ -9,7 +9,7 @@ changes:
 | --- | --- |
 | `.\.venv\Scripts\python.exe -m ruff format app\agent\nodes.py` (and the other changed Python files) | Passed; no remaining formatting changes |
 | `.\.venv\Scripts\python.exe -m ruff check --output-format concise app\agent\nodes.py app\clarification.py app\main.py app\models\__init__.py app\services\market_report.py app\tools\jooble.py tests\test_clarification.py tests\test_market_report.py tests\test_jooble.py` | Passed |
-| `.\.venv\Scripts\python.exe -m pytest -q` | **28 passed** |
+| `.\.venv\Scripts\python.exe -m pytest -q` | **29 passed** |
 | `.\.venv\Scripts\python.exe -m compileall -q app tests` | Passed |
 | `.\.venv\Scripts\python.exe -m pip check` | Passed: no broken requirements |
 
@@ -17,6 +17,7 @@ changes:
 
 - Dynamic/missing-field clarification, invalid model questions, and vague
   role/location answers.
+- Search-plan queries preserve both the requested seniority and role title.
 - Graph pause/resume, approval and plan editing, paginated fetch, and report
   generation using controlled test doubles.
 - Query/location constraints on model-requested Jooble tool calls.
@@ -26,6 +27,7 @@ changes:
   validation, zero verified postings, salary normalization, and conservative
   report limitations.
 - Bounded title broadening that preserves the requested location.
+- Clear and ambiguous offline graph samples with provider calls disabled.
 
 The test inventory is in `tests/test_clarification.py`,
 `tests/test_market_report.py`, and `tests/test_jooble.py`.

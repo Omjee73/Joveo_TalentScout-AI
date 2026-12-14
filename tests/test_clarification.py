@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from app import main
 from app.agent import nodes
 from app.agent.graph import TalentScoutGraph
-from app.agent.state import GraphState, SearchPlan
+from app.agent.state import GraphState, HiringRequest, SearchPlan
 from app.clarification import (
     fallback_questions,
     generate_questions,
@@ -174,6 +174,27 @@ def test_approval_is_rejected_until_questionnaire_creates_a_plan(monkeypatch):
 
     assert response.status_code == 409
     assert response.json()["detail"].startswith("Clarification answers")
+
+
+def test_search_plan_query_keeps_role_when_seniority_is_specified(monkeypatch):
+    settings = SimpleNamespace(target_postings=100)
+    monkeypatch.setattr(nodes, "get_settings", lambda: settings)
+    for title, expected_query in (
+        ("Data Analyst", "senior Data Analyst"),
+        ("Senior Data Analyst", "Senior Data Analyst"),
+        ("Leadership Analyst", "lead Leadership Analyst"),
+    ):
+        state = GraphState(
+            hiring_request=HiringRequest(
+                title=title,
+                seniority="lead" if title.startswith("Leadership") else "senior",
+            )
+        )
+
+        nodes.plan_node(state)
+
+        assert state.search_plan is not None
+        assert state.search_plan.search_queries == [expected_query]
 
 
 def test_unknown_run_lookup_returns_not_found(monkeypatch):
