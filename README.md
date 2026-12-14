@@ -24,7 +24,9 @@ The current website's request path is:
 3. LangGraph builds a deterministic search plan and pauses for human approval.
 4. On approval, AIPipe may request Jooble pages through a bound `search_jobs`
    tool. LangGraph validates every call against the approved query, location,
-   page sequence, and per-run limits before executing Jooble.
+   page sequence, and per-run limits before executing Jooble. If AIPipe is
+   unavailable or does not issue a valid call, Python uses the same bounded
+   tool directly with the approved query and location and records a warning.
 5. Graph nodes deduplicate results, verify role/location/work arrangement/date,
    and check evidence coverage. If coverage is low, they may search up to
    `MAX_SEARCH_RETRIES` pre-approved related titles without relaxing location.
@@ -131,7 +133,9 @@ flow, it has three model-assisted responsibilities:
   bound `search_jobs` tool. LangGraph—not the model—enforces the user's approved
   keywords/location, sequential page limit, posting limit, and tool-call limit.
   Jooble results are returned to the model as tool messages; AIPipe cannot
-  directly change filters or issue arbitrary HTTP requests.
+  directly change filters or issue arbitrary HTTP requests. If AIPipe cannot
+  complete this step, Python runs the same tool directly with those exact
+  approved values; this fallback still requires Jooble credentials and access.
 - **Market findings:** All verified postings are sent to AIPipe in structured
   batches of at most `BATCH_SIZE` (maximum 50). Each model finding must cite
   evidence IDs from its batch. Invalid citations or failed batches are excluded
@@ -233,6 +237,7 @@ LangGraph and AIPipe do different jobs:
 | --- | --- |
 | Request has missing or generic details | Ask at most three contextual MCQs per round; repeat only while required details remain missing and the round cap allows it. |
 | AIPipe is not configured, errors, or returns unusable questions | Use locally generated contextual MCQs; filter model questions to fields actually missing and show provider errors as a notice. |
+| AIPipe is unavailable or does not issue a valid search tool call | Call the Jooble tool directly with the unchanged approved query/location and the same page/tool limits; include a warning in the report. Jooble still must be configured and reachable. |
 | User gives a vague role or location | Do not accept it as a search constraint; ask again within the clarification limit, then fail explicitly if no specific role/location is available. |
 | Jooble times out or returns a server error | Retry within `MAX_TRANSPORT_RETRIES`; retain earlier results and report a warning if a later page fails. |
 | Jooble returns HTTP 429 | Do not retry; explain that the provider request limit may be exhausted. |

@@ -522,7 +522,13 @@ def _run_model_directed_jooble_search(
     from app.tools.jooble import search_jobs
 
     settings = get_settings()
-    model = build_llm().bind_tools([search_jobs], parallel_tool_calls=False)
+    model_failure: str | None = None
+    try:
+        model = build_llm().bind_tools([search_jobs], parallel_tool_calls=False)
+    except Exception as error:
+        model = None
+        model_failure = f"AIPipe search call failed ({type(error).__name__})."
+
     messages = [
         SystemMessage(
             content=(
@@ -553,34 +559,106 @@ def _run_model_directed_jooble_search(
     requests_before = state.api_request_count
     remaining_turns = settings.max_tool_calls - state.tool_call_count + 1
 
-    for _ in range(max(1, remaining_turns)):
-        response = model.invoke(messages)
-        calls = getattr(response, "tool_calls", None) or []
-        if not calls:
-            break
-        messages.append(response)
-        tool_messages = []
-        for call in calls:
-            tool_message, exhausted, call_warning = _handle_jooble_tool_call(
-                state,
-                call,
-                query,
-                location,
-                pages_needed,
-                target_count,
-                seen_pages,
-                results,
-                exhausted,
-            )
-            tool_messages.append(tool_message)
-            warning = call_warning or warning
-        messages.extend(tool_messages)
-        if warning:
-            break
+    if model is not None:
+        for _ in range(max(1, remaining_turns)):
+            try:
+                response = model.invoke(messages)
+                calls = getattr(response, "tool_calls", None) or []
+                if not calls:
+                    break
+                messages.append(response)
+                tool_messages = []
+                for call in calls:
+                    tool_message, exhausted, call_warning = _handle_jooble_tool_call(
+                        state,
+                        call,
+                        query,
+                        location,
+                        pages_needed,
+                        target_count,
+                        seen_pages,
+                        results,
+                        exhausted,
+                    )
+                    tool_messages.append(tool_message)
+                    warning = call_warning or warning
+                messages.extend(tool_messages)
+                if warning:
+                    break
+            except Exception as error:
+                model_failure = f"AIPipe search call failed ({type(error).__name__})."
+                break
 
-    if state.api_request_count == requests_before and not warning:
-        warning = "AIPipe did not issue a valid Jooble search tool call."
+    if state.api_request_count == requests_before:
+        fallback_results, fallback_warning = _run_direct_jooble_fallback(
+            state,
+            query,
+            location,
+            pages_needed,
+            target_count,
+            seen_pages,
+            results,
+            exhausted,
+        )
+        reason = (
+            model_failure
+            or warning
+            or ("AIPipe did not issue a valid Jooble search tool call.")
+        )
+        warning = (
+            f"{reason} Direct Jooble fallback failed: {fallback_warning}"
+            if fallback_warning
+            else f"{reason} Used the approved query and location with Jooble directly."
+        )
+        return fallback_results, warning
+
+    if model_failure:
+        warning = (
+            f"{model_failure} Partial Jooble results fetched before the failure "
+            "were retained."
+        )
     return results, warning
+
+
+def _run_direct_jooble_fallback(
+    state: GraphState,
+    query: str,
+    location: str,
+    pages_needed: int,
+    target_count: int,
+    seen_pages: set[int],
+    results: list[dict[str, Any]],
+    exhausted: bool,
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Fetch approved Jooble pages directly when AIPipe cannot issue tool calls."""
+    settings = get_settings()
+    remaining_calls = settings.max_tool_calls - state.tool_call_count
+    fallback_page_limit = min(pages_needed, remaining_calls)
+    if fallback_page_limit <= 0:
+        return results, "The configured tool-call limit was reached."
+
+    for page in range(len(seen_pages) + 1, fallback_page_limit + 1):
+        if exhausted or len(results) >= target_count:
+            break
+        call = {
+            "id": f"direct-fallback-{state.tool_call_count + 1}",
+            "name": "search_jobs",
+            "args": {"keywords": query, "location": location, "page": page},
+        }
+        _, exhausted, warning = _handle_jooble_tool_call(
+            state,
+            call,
+            query,
+            location,
+            pages_needed,
+            target_count,
+            seen_pages,
+            results,
+            exhausted,
+        )
+        if warning:
+            return results, warning
+    return results, None
 
 
 def _handle_jooble_tool_call(

@@ -1,5 +1,6 @@
 import json
 from datetime import date
+from types import SimpleNamespace
 
 from app.agent.nodes import (
     _run_model_directed_jooble_search,
@@ -186,7 +187,12 @@ def test_deduplication_uses_provider_identity_before_content():
 
 def test_model_tool_calls_cannot_change_approved_search_location(monkeypatch):
     class FakeModel:
+        calls = 0
+
         def invoke(self, messages):
+            self.calls += 1
+            if self.calls > 1:
+                return type("Response", (), {"tool_calls": []})()
             return type(
                 "Response",
                 (),
@@ -210,6 +216,25 @@ def test_model_tool_calls_cannot_change_approved_search_location(monkeypatch):
             return FakeModel()
 
     monkeypatch.setattr("app.llm.build_llm", lambda: FakeLLM())
+    fallback_calls = []
+
+    def fake_search(arguments):
+        fallback_calls.append(arguments)
+        return {
+            "results": [
+                {
+                    "provider_job_id": "fallback-job",
+                    "title": "Data Analyst",
+                    "location": "Bangalore, India",
+                }
+            ],
+            "request_attempts": 1,
+        }
+
+    monkeypatch.setattr(
+        "app.tools.jooble.search_jobs",
+        SimpleNamespace(invoke=fake_search),
+    )
     settings = type(
         "Settings",
         (),
@@ -230,10 +255,80 @@ def test_model_tool_calls_cannot_change_approved_search_location(monkeypatch):
         target_count=100,
     )
 
-    assert results == []
-    assert state.api_request_count == 0
-    assert state.tool_call_trace[0]["status"] == "rejected"
-    assert warning == "AIPipe did not issue a valid Jooble search tool call."
+    assert results[0]["provider_job_id"] == "fallback-job"
+    assert fallback_calls == [
+        {"keywords": "Data Analyst", "location": "Bangalore, India", "page": 1}
+    ]
+    assert state.api_request_count == 1
+    assert [call["status"] for call in state.tool_call_trace] == [
+        "rejected",
+        "executed",
+    ]
+    assert warning is not None
+    assert "Direct Jooble fallback" not in warning
+    assert "Used the approved query and location" in warning
+
+
+def test_aipipe_failure_uses_direct_jooble_fallback(monkeypatch):
+    class FakeModel:
+        def invoke(self, messages):
+            raise RuntimeError("model unavailable")
+
+    class FakeLLM:
+        def bind_tools(self, *args, **kwargs):
+            return FakeModel()
+
+    monkeypatch.setattr("app.llm.build_llm", lambda: FakeLLM())
+    fallback_calls = []
+
+    def fake_search(arguments):
+        fallback_calls.append(arguments)
+        return {
+            "results": [
+                {
+                    "provider_job_id": "job-1",
+                    "title": "Data Analyst",
+                    "location": "Bangalore, India",
+                }
+            ],
+            "request_attempts": 1,
+        }
+
+    monkeypatch.setattr(
+        "app.tools.jooble.search_jobs",
+        SimpleNamespace(invoke=fake_search),
+    )
+    monkeypatch.setattr(
+        "app.agent.nodes.get_settings",
+        lambda: type(
+            "Settings",
+            (),
+            {
+                "max_tool_calls": 2,
+                "max_postings": 100,
+                "jooble_app_key": "test-key",
+            },
+        )(),
+    )
+    state = GraphState()
+
+    results, warning = _run_model_directed_jooble_search(
+        state,
+        query="Data Analyst",
+        location="Bangalore, India",
+        pages_needed=2,
+        target_count=100,
+    )
+
+    assert [posting["provider_job_id"] for posting in results] == ["job-1"]
+    assert fallback_calls == [
+        {"keywords": "Data Analyst", "location": "Bangalore, India", "page": 1}
+    ]
+    assert state.tool_call_count == 1
+    assert state.api_request_count == 1
+    assert warning is not None
+    assert "AIPipe search call failed (RuntimeError)" in warning
+    assert "approved query and location" in warning
 
 
 def test_aipipe_findings_with_unknown_evidence_are_rejected(monkeypatch):
